@@ -19,3 +19,7 @@ shard 9/13 sub 3/4: 10903 of 566916 teams, 675 already done, field 23
   8500/10903 teams, 2.45 teams/s, eta 0.27 h
   9000/10903 teams, 2.45 teams/s, eta 0.22 h
   9500/10903 teams, 2.47 teams/s, eta 0.16 h
+  10000/10903 teams, 2.47 teams/s, eta 0.10 h
+  10500/10903 teams, 2.47 teams/s, eta 0.05 h
+  10903/10903 teams, 2.47 teams/s, eta 0.00 h
+DONE /home/user/pokemon-fullstack-app/research/gbl-teams/daydream/sweep/out-9-3.tsv

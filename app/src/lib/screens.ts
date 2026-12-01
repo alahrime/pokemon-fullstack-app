@@ -77,7 +77,7 @@ export const SCREEN_DEFS: ScreenDef[] = [
     kicker: 'The method',
     glyph: '◎',
     hue: 'var(--type-steel)',
-    blurb: 'Two rankings of the same data, and how much either can actually say.',
+    blurb: 'How much the rankings can say, and the exhaustive team searches behind them.',
   },
   {
     id: 'moves',

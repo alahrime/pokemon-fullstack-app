@@ -22,7 +22,7 @@ cp $D/data-src-preview/*.json data-src/
 (cd app && { [ -d node_modules ] || npm ci --no-audit --no-fund >/dev/null; } && node scripts/build-data.mjs >/dev/null && npm run -s best-spreads >/dev/null)
 bundle() { (cd app && ./node_modules/.bin/esbuild ../research/gbl-teams/scripts/dd-sweep.ts --bundle --platform=node --format=esm \
   --outfile=node_modules/.cache/dd-sweep.mjs --log-level=warning); }
-bundle
+bundle                                     # re-run on every (re)start, so a dd-sweep.ts fix reaches running workers
 mkdir -p $D/work
 declare -A PID UNIT                        # running unit per slot
 sync_research() {                          # follow the research branch (new columns, complete / converged markers)

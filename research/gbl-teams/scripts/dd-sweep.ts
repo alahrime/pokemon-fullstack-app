@@ -17,11 +17,14 @@ for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) for (let k = j + 1; 
   if (dex[i] !== dex[j] && dex[i] !== dex[k] && dex[j] !== dex[k]) all.push([i, j, k]);
 const cut = (n: number, p: number, q: number) => [Math.floor((n * p) / q), Math.floor((n * (p + 1)) / q)];
 const [s0, s1] = cut(all.length, shard, nsh); const blk = all.slice(s0, s1);
-const [b0, b1] = cut(blk.length, sub, nsub); const mine = blk.slice(b0, b1);
+const [b0, b1] = cut(blk.length, sub, nsub); const subblk = blk.slice(b0, b1);
+// PART/NPART cut the sub-block again: a work unit for dd-daemon.sh (shard x sub x part), small enough to steal late in a round.
+const part = +(process.env.PART ?? 0), npart = +(process.env.NPART ?? 1);
+const [p0, p1] = cut(subblk.length, part, npart); const mine = subblk.slice(p0, p1);
 mkdirSync(OUTD, { recursive: true });
-const out = `${OUTD}/out-${shard}-${sub}.tsv`;
+const out = npart > 1 ? `${OUTD}/out-${shard}-${sub}-${part}.tsv` : `${OUTD}/out-${shard}-${sub}.tsv`;
 const done = existsSync(out) ? readFileSync(out, 'utf8').split('\n').filter((l) => l.split('\t').length === 4).length : 0;
-console.log(`shard ${shard}/${nsh} sub ${sub}/${nsub}: ${mine.length} of ${all.length} teams, ${done} already done, field ${field.length}`);
+console.log(`shard ${shard}/${nsh} sub ${sub}/${nsub} part ${part}/${npart}: ${mine.length} of ${all.length} teams, ${done} already done, field ${field.length}`);
 const t0 = Date.now(); let buf = '';
 for (let q = done; q < mine.length; q++) {
   const [i, j, k] = mine[q], T = [U[i], U[j], U[k]];

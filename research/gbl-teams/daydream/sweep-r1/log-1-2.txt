@@ -5,3 +5,5 @@ shard 1/13 sub 2/4: 10902 of 566916 teams, 0 already done, field 39
   2000/10902 teams, 1.22 teams/s, eta 2.03 h
   2500/10902 teams, 1.21 teams/s, eta 1.93 h
   3000/10902 teams, 1.22 teams/s, eta 1.80 h
+  3500/10902 teams, 1.21 teams/s, eta 1.71 h
+  4000/10902 teams, 1.19 teams/s, eta 1.61 h

@@ -26,8 +26,9 @@ bundle
 mkdir -p $D/work
 declare -A PID UNIT                        # running unit per slot
 sync_research() {                          # follow the research branch (new columns, complete / converged markers)
-  git stash -q 2>/dev/null; git fetch -q origin claude/vibrant-ritchie-p5ncz2 && $G merge -q --no-edit -X theirs FETCH_HEAD >/dev/null 2>&1
-  git stash pop -q 2>/dev/null; true
+  # no stash: it would swap out the sweep output files that running units are still appending to (their later rows were
+  # lost that way). The research branch never touches files a worker changes, so a plain merge is safe.
+  git fetch -q origin claude/vibrant-ritchie-p5ncz2 && $G merge -q --no-edit -X theirs FETCH_HEAD >/dev/null 2>&1; true
 }
 push() { [ -n "${NOPUSH:-}" ] && return 0; git add $D/work $D/sweep-r* 2>/dev/null; $G commit -q -m "worker $W: $1" >/dev/null 2>&1 || true
   for i in 1 2 3; do git push -q -u origin "$BR" 2>/dev/null && return 0; sleep $((i * 3)); done; log "push failed"; }
@@ -37,10 +38,12 @@ claimed() {                                # every unit any worker has claimed f
       git show "$ref:$D/work/claims-r$1.txt" 2>/dev/null; done
     cat $D/work/claims-r$1.txt 2>/dev/null; } | sort -u
 }
-finished_units() {                         # every unit any worker has finished for round $1 (reads the refs claimed() fetched)
+finished_units() {                         # every unit any worker has finished for round $1 (reads the refs claimed() fetched),
+  # minus the coordinator's redo list: units marked done whose rows the merge did not find
+  local redo=$D/rounds/redo-r$1.txt; [ -s $redo ] || redo=/dev/null
   { for ref in $(git for-each-ref --format='%(refname)' refs/remotes/origin/ddw/); do
       git show "$ref:$D/work/done-r$1.txt" 2>/dev/null; done
-    cat $D/work/done-r$1.txt 2>/dev/null; } | sort -u
+    cat $D/work/done-r$1.txt 2>/dev/null; } | sort -u | grep -vxF -f $redo
 }
 current_round() {                          # lowest round with columns published and no complete marker
   local r=1; while [ -f $D/rounds/new-columns-$r.json ]; do

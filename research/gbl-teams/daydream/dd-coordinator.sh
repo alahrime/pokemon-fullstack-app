@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Coordinator for the Daydream Destinations exhaustive double oracle (runs on the parent session, next to the pool).
-#   dd-coordinator.sh auto <WORK_DIR>        (or an explicit round number instead of auto)
+#   [STOP_AFTER=<r>] dd-coordinator.sh auto <WORK_DIR>        (or an explicit round number instead of auto)
+# STOP_AFTER ends the search once round r is ranked and published, converged or not (to cap compute).
 # Resumable at any point: "auto" reads the published round files to find the round and step (a round with columns and no
 # complete marker is being swept; with every round complete and no convergence, the next round's pool is due). Pool games
 # resume from the pay.tsv memo and every publish is one commit, so the process may be killed and restarted freely.
@@ -93,6 +94,7 @@ while true; do
     publish "research: Daydream round $R swept and ranked (best team vs the mix $best)"
     log "round $R published: best $best"
     [ $conv = 1 ] && { log "CONVERGED after round $R"; exit 0; }
+    [ -n "$STOP_AFTER" ] && [ "$R" -ge "$STOP_AFTER" ] && { log "STOPPED after round $R (STOP_AFTER)"; exit 0; }
     STEP=next; continue
   fi
   sleep 300

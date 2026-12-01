@@ -87,3 +87,5 @@ shard 8/13 sub 3/4 part 2/8: 1363 of 566916 teams, 900 already done, field 39
   38/38 teams, 1.23 teams/s, eta 0.00 h
 DONE /home/user/pokemon-fullstack-app/research/gbl-teams/daydream/sweep-r1/out-0-1-2.tsv
 shard 2/13 sub 0/4 part 1/8: 1363 of 566916 teams, 0 already done, field 39
+  138/138 teams, 1.30 teams/s, eta 0.00 h
+DONE /home/user/pokemon-fullstack-app/research/gbl-teams/daydream/sweep-r1/out-7-0-2.tsv

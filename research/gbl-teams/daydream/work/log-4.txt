@@ -14,3 +14,8 @@ shard 6/13 sub 1/4 part 4/8: 1362 of 566916 teams, 0 already done, field 39
 shard 0/13 sub 1/4 part 4/8: 1362 of 566916 teams, 0 already done, field 39
 shard 12/13 sub 3/4 part 4/8: 1363 of 566916 teams, 0 already done, field 39
 shard 2/13 sub 3/4 part 4/8: 1363 of 566916 teams, 0 already done, field 39
+shard 1/13 sub 3/4 part 6/8: 1363 of 566916 teams, 688 already done, field 39
+shard 0/13 sub 1/4 part 4/8: 1362 of 566916 teams, 225 already done, field 39
+shard 12/13 sub 3/4 part 4/8: 1363 of 566916 teams, 1025 already done, field 39
+shard 2/13 sub 3/4 part 4/8: 1363 of 566916 teams, 975 already done, field 39
+  1000/1363 teams, 0.61 teams/s, eta 0.17 h

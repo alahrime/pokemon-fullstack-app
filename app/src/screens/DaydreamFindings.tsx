@@ -76,7 +76,7 @@ export function DaydreamFindings() {
           note={`every legal team of 3 from ${D.meta.pieces} Pokémon, each on all three leads, every round`} />
         <Stat label="Full 3v3 games" value={`${(D.meta.games / 1e6).toFixed(1)}M`}
           note="HP, energy and shields carried between fights; lead and switch plans solved as a mixed strategy" />
-        <Stat label="Rounds" value={`${D.rounds.length}`}
+        <Stat label="Sweeps done" value={`${D.rounds.length}`}
           note={`latest equilibrium fields ${last.field.length} strategies, from ${last.columns} swept columns`} />
         <Stat label="Best team vs the mix" value={pct(last.bestValue, 1)} warn={!last.converged}
           note={last.converged ? `no legal team clears the ${pct(STOP, 1)} stop line: converged`
@@ -105,10 +105,16 @@ export function DaydreamFindings() {
         </div>
       </section>
 
-      <section className="panel mb-4">
-        <div className="hud-label diag-col-head">Best legal team against each round&rsquo;s mix</div>
-        <ConvergenceChart selected={round?.round} onPick={(r) => setView(`r${r}`)} />
-      </section>
+      <div className="diag-split">
+        <section className="panel diag-col">
+          <div className="hud-label diag-col-head">Best legal team against each round&rsquo;s mix</div>
+          <ConvergenceChart selected={round?.round} onPick={(r) => setView(`r${r}`)} />
+        </section>
+        <section className="panel diag-col">
+          <div className="hud-label diag-col-head">Legal teams still above the stop line</div>
+          <AboveChart selected={round?.round} onPick={(r) => setView(`r${r}`)} />
+        </section>
+      </div>
 
       {round ? <RoundView r={round} /> : <SeasonView />}
     </>
@@ -144,6 +150,33 @@ function ConvergenceChart({ selected, onPick }: { selected?: number; onPick: (r:
         <path className="ts-line" d={D.rounds.map((r, i) => `${i ? 'L' : 'M'}${xAt(i)},${yAt(r.bestValue)}`).join('')} />
         {D.rounds.map((r, i) => <circle key={r.round} className="ts-dot" cx={xAt(i)} cy={yAt(r.bestValue)} r={4} />)}
       </g>
+    </svg>
+  );
+}
+
+/** Teams over the stop line per round, on a log scale: the count the search drives to zero. */
+function AboveChart({ selected, onPick }: { selected?: number; onPick: (r: number) => void }) {
+  const n = D.rounds.length, band = (W - L - R) / n, bw = Math.min(28, band / 2), xAt = (i: number) => L + (i + 0.5) * band;
+  const top = Math.max(1, Math.ceil(Math.log10(Math.max(10, ...D.rounds.map((r) => r.above515 + 1)))));
+  const yAt = (c: number) => T + (1 - Math.log10(c + 1) / top) * (H - T - B);
+  return (
+    <svg className="ts-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Teams above the stop line, by round">
+      {Array.from({ length: top + 1 }, (_, e) => (
+        <g key={e}>
+          <line className="ts-grid" x1={L} x2={W - R} y1={yAt(10 ** e - 1)} y2={yAt(10 ** e - 1)} />
+          <text className="ts-axis" x={L - 6} y={yAt(10 ** e - 1) + 3} textAnchor="end">{e ? (10 ** e).toLocaleString() : '0'}</text>
+        </g>
+      ))}
+      {D.rounds.map((r, i) => (
+        <g key={r.round}>
+          <rect className={`ts-band${selected === r.round ? ' is-active' : ''}`} x={L + i * band} y={T} width={band} height={H - T - B} onClick={() => onPick(r.round)}>
+            <title>{`Round ${r.round}: ${r.above515.toLocaleString()} teams above ${pct(STOP, 1)}, ${r.above52.toLocaleString()} above 52%`}</title>
+          </rect>
+          <rect className="ts-bar is-w2" x={xAt(i) - bw / 2} y={yAt(r.above515)} width={bw} height={Math.max(1, yAt(0) - yAt(r.above515))} pointerEvents="none" />
+          <text className="ts-label" x={xAt(i)} y={yAt(r.above515) - 4} textAnchor="middle">{r.above515.toLocaleString()}</text>
+          <text className="ts-axis" x={xAt(i)} y={H - 10} textAnchor="middle">R{r.round}</text>
+        </g>
+      ))}
     </svg>
   );
 }

@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Coordinator for the Daydream Destinations exhaustive double oracle (runs on the parent session, next to the pool).
-#   dd-coordinator.sh <ROUND> <WORK_DIR>
+#   dd-coordinator.sh auto <WORK_DIR>        (or an explicit round number instead of auto)
+# Resumable at any point: "auto" reads the published round files to find the round and step (a round with columns and no
+# complete marker is being swept; with every round complete and no convergence, the next round's pool is due). Pool games
+# resume from the pay.tsv memo and every publish is one commit, so the process may be killed and restarted freely.
 # WORK_DIR holds the large state: universe-dd.json, field-dd.json, sweep/ (round 0), rounds/ (pool.json, pay.tsv,
 # columns.json, field-*, vals-*.npz). Every 5 min it collects round R's sweep from every worker branch (fixed shards
 # claude/dd-shard-*, claude/dd-rR-shard-*, and the daemons' claude/dd-w-*) plus local outputs, merges them one row per
@@ -33,8 +36,36 @@ collect() {                                  # every branch's sweep-rR plus loca
   [ -d $LOCAL/sweep-r$R ] && { mkdir -p $src/local; cp $LOCAL/sweep-r$R/out-*.tsv $src/local/ 2>/dev/null; }
   ls -d $src/*/ 2>/dev/null
 }
+detect() {                                   # R and STEP from the published files
+  local r=1; while [ -f $RD/new-columns-$r.json ]; do [ -f $RD/complete-$r ] || { R=$r; STEP=sweep; return; }; r=$((r + 1)); done
+  R=$((r - 1)); STEP=next
+}
+play_next() {                                # play round R+1's pool from round R's challengers and publish its columns
+  local N=$((R + 1)); log "round $N: playing the pool"
+  (cd $WT/app && S=$M ROUND=$N NW=4 node --max-old-space-size=8192 node_modules/.cache/dd-round.mjs > $M/rounds/round-$N.log 2>&1) || { log "dd-round failed"; exit 1; }
+  python3 - "$M" "$N" <<'E2'
+import json, re, sys
+M, N = sys.argv[1], int(sys.argv[2]); L = open(f'{M}/rounds/round-{N}.log').read()
+c = json.load(open(f'{M}/rounds/columns.json')); n = json.load(open(f'{M}/rounds/new-columns-{N}.json'))
+have = {','.join(x) for x in c}; c += [x for x in n if ','.join(x) not in have]; json.dump(c, open(f'{M}/rounds/columns.json', 'w'))
+pool = int(re.search(r'pool (\d+)', L).group(1)); games = int(re.search(r'(\d+) new games', L).group(1))
+edge = float(re.search(r'in-pool edge ([\d.]+)%', L).group(1)) / 100
+info = f'{M}/rounds/info-{N}.json'
+try: old = json.load(open(info)); games = max(games, old['poolGames'])   # a resumed run only plays what was left
+except Exception: pass
+json.dump({'poolStrategies': pool, 'poolGames': games, 'edge': edge}, open(info, 'w'))
+print(f'round {N}: pool {pool}, {games} games, edge {edge:.4f}, {len(n)} new columns, {len(c)} columns in all')
+E2
+  cd $M && cp rounds/columns.json rounds/field-$N.json rounds/new-columns-$N.json rounds/info-$N.json rounds/pool.json rounds/round-$N.log $RD/
+  (cd $REPO && python3 $SC/dd-export-app.py >/dev/null)
+  publish "research: Daydream round $N equilibrium ($(python3 -c "import json;print(len(json.load(open('$M/rounds/field-$N.json'))))") strategies, $(python3 -c "import json;print(len(json.load(open('$M/rounds/new-columns-$N.json'))))") new sweep columns)"
+  log "round $N columns published"
+}
+[ "$R" = auto ] && detect || STEP=sweep
+log "coordinator: round $R, step $STEP"
 while true; do
   [ -f $RD/converged ] && { log "converged"; exit 0; }
+  if [ "$STEP" = next ]; then play_next; detect; continue; fi
   cd $M
   covered=0
   if [ "$(python3 -c "import json;print(len(json.load(open('rounds/new-columns-$R.json'))))")" = 0 ]; then
@@ -50,7 +81,7 @@ while true; do
     fi
   fi
   if [ $covered = 1 ]; then
-    log "round $R covered: ranking"
+    cd $M; log "round $R covered: ranking"
     python3 $SC/dd-rank.py $R 200 | tee rounds/rank-$R.log | head -3
     python3 $SC/dd-six.py $R 400 > rounds/six-$R.log 2>&1
     cp rounds/summary-$R.json rounds/six-$R.json rounds/six-$R.md rounds/challengers-$((R + 1)).json $RD/
@@ -58,25 +89,11 @@ while true; do
     conv=$(python3 -c "import json;print(int(json.load(open('rounds/summary-$R.json'))['converged']))")
     [ $conv = 1 ] && touch $RD/converged
     (cd $REPO && python3 $SC/dd-export-app.py)
-    best=$(python3 -c "import json;s=json.load(open('rounds/summary-$R.json'));print(f\"{s['bestValue']:.4f}, {s['above515']} teams above 0.515\")")
+    best=$(python3 -c "import json;s=json.load(open('$M/rounds/summary-$R.json'));print(f\"{s['bestValue']:.4f}, {s['above515']} teams above 0.515\")")
     publish "research: Daydream round $R swept and ranked (best team vs the mix $best)"
     log "round $R published: best $best"
     [ $conv = 1 ] && { log "CONVERGED after round $R"; exit 0; }
-    N=$((R + 1)); log "round $N: playing the pool"
-    (cd $WT/app && S=$M ROUND=$N NW=4 node --max-old-space-size=8192 node_modules/.cache/dd-round.mjs > $M/rounds/round-$N.log 2>&1) || { log "dd-round failed"; exit 1; }
-    python3 - "$M" "$N" <<'E'
-import json, re, sys
-M, N = sys.argv[1], int(sys.argv[2]); L = open(f'{M}/rounds/round-{N}.log').read()
-c = json.load(open(f'{M}/rounds/columns.json')); n = json.load(open(f'{M}/rounds/new-columns-{N}.json'))
-have = {','.join(x) for x in c}; c += [x for x in n if ','.join(x) not in have]; json.dump(c, open(f'{M}/rounds/columns.json', 'w'))
-pool = int(re.search(r'pool (\d+)', L).group(1)); games = int(re.search(r'(\d+) new games', L).group(1))
-edge = float(re.search(r'in-pool edge ([\d.]+)%', L).group(1)) / 100
-json.dump({'poolStrategies': pool, 'poolGames': games, 'edge': edge}, open(f'{M}/rounds/info-{N}.json', 'w'))
-print(f'round {N}: pool {pool}, {games} games, edge {edge:.4f}, {len(n)} new columns, {len(c)} columns in all')
-E
-    cd $M && cp rounds/columns.json rounds/field-$N.json rounds/new-columns-$N.json rounds/info-$N.json rounds/pool.json rounds/round-$N.log $RD/
-    publish "research: Daydream round $N equilibrium ($(python3 -c "import json;print(len(json.load(open('rounds/field-$N.json'))))") strategies, $(python3 -c "import json;print(len(json.load(open('rounds/new-columns-$N.json'))))") new sweep columns)"
-    log "round $N columns published"; R=$N; continue
+    STEP=next; continue
   fi
   sleep 300
 done

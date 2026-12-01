@@ -8,6 +8,7 @@ import { displayName, parseRef, speciesOf } from '../lib/data';
 import { downloadCsv, stamp } from '../lib/exportData';
 import type { ReactNode } from 'react';
 import { TeamSearchFindings } from './TeamSearchFindings';
+import { DaydreamFindings } from './DaydreamFindings';
 
 /**
  * Two rankings of the same data, and the question of whether either can be
@@ -36,23 +37,37 @@ function Mon({ refId, size = 28 }: { refId: string; size?: number }) {
 }
 
 /**
- * Two diagnostics share the screen: the ranking fit below, and the Great League
- * team search from research/gbl-teams (TeamSearchFindings). Both are about
- * method rather than about a Pokémon, which is why they live here and not in
- * the nav.
+ * Three diagnostics share the screen: the ranking fit below, the Great League
+ * team search from research/gbl-teams (TeamSearchFindings), and its exhaustive
+ * Daydream Destinations rerun from research/gbl-teams/daydream (DaydreamFindings).
+ * All are about method rather than about a Pokémon, which is why they live here
+ * and not in the nav.
  */
 export function DiagnosticsScreen() {
-  const [view, setView] = useState<'fit' | 'teams'>('fit');
+  const [view, setView] = useState<'fit' | 'teams' | 'daydream'>('fit');
   const tabs = (
     <div className="panel mb-4">
       <div className="hud-label">View</div>
       <SegGroup>
         <SegButton active={view === 'fit'} onClick={() => setView('fit')}>Ranking fit</SegButton>
         <SegButton active={view === 'teams'} onClick={() => setView('teams')}>GL team search</SegButton>
+        <SegButton active={view === 'daydream'} onClick={() => setView('daydream')}>Daydream Destinations</SegButton>
       </SegGroup>
     </div>
   );
   if (view === 'fit') return <RankingFit tabs={tabs} />;
+  if (view === 'daydream') {
+    return (
+      <>
+        <ScreenHeader
+          title="Diagnostics"
+          blurb="Daydream Destinations, Play! Pokémon rules: every legal team of three played in full 3v3 games against each round's equilibrium, until no team beats the meta. Pick a round to see its mix, its best teams and the Show 6 shortlist."
+        />
+        {tabs}
+        <DaydreamFindings />
+      </>
+    );
+  }
   return (
     <>
       <ScreenHeader

@@ -1,4 +1,4 @@
-# Show 6 / Pick 3 building block, from the exhaustive sweep. Run from the daydream dir after dd-sweep-sum.py's inputs exist.
+# Show 6 / Pick 3 building block, from the exhaustive sweep. Run from the daydream dir after dd-rank.py <round>.
 #
 # In Show 6 you see the opponent's six, then bring 3 of yours (and a lead). The sweep holds, for EVERY legal team of 3 on
 # EVERY lead, its full 3v3 value vs each field strategy. So a six S answers field strategy f with its best member:
@@ -13,21 +13,23 @@
 #
 # Search: every legal six formed from two disjoint triples among the top TOPT triples (by field win), then a hill-climb
 # that swaps single members against the whole 152-piece universe until no swap improves pick-win (then pick-value).
-import glob, json, itertools, sys
+import glob, json, itertools, os, sys
 import numpy as np
-TOPT = int(sys.argv[1]) if len(sys.argv) > 1 else 400
+# Usage: python3 dd-six.py <round> [TOPT]   (after dd-rank.py <round>, which caches every round's columns in rounds/vals-*.npz)
+R = int(sys.argv[1]); TOPT = int(sys.argv[2]) if len(sys.argv) > 2 else 400
 uni = json.load(open('universe-dd.json')); U = uni['U']; dex = uni['dex']; N = len(U)
-field = json.load(open('field-dd.json')); w = np.array([f['w'] for f in field]); w /= w.sum(); F = len(field)
+cols = json.load(open('rounds/columns.json')); ck = {','.join(c): i for i, c in enumerate(cols)}
+field = json.load(open(f'rounds/field-{R}.json')); w = np.array([f['w'] for f in field]); w /= w.sum(); F = len(field)
 nm = lambda u: u.replace('_shadow', ' (S)').replace('#ROLLOUT', ' (Rollout)').replace('#ASTONISH', ' (Astonish)')
-tid = {}; V = []  # V[t] = best-over-leads value vs each field strategy (x1000)
-for f in sorted(glob.glob('sweep/out-*.tsv')):
-    for line in open(f):
-        p = line.rstrip('\n').split('\t')
-        if len(p) != 4: continue
-        ijk = tuple(map(int, p[0].split()))
-        if ijk in tid: continue
-        tid[ijk] = len(V); V.append(np.max([np.array(s.split(), dtype=np.int32) for s in p[1:]], axis=0))
-V = np.array(V, dtype=np.int16); print(f'{len(V)} triples loaded')
+parts, r = [], 0
+while os.path.exists(f'rounds/vals-{r}.npz') or (r > 0 and os.path.exists(f'rounds/new-columns-{r}.json')):
+    if os.path.exists(f'rounds/vals-{r}.npz'): z = np.load(f'rounds/vals-{r}.npz'); ijk = z['ijk']; parts.append(z['v'])
+    r += 1
+Vall = np.concatenate(parts, axis=2); assert Vall.shape[2] == len(cols)
+idx = [ck[','.join(f['A'])] for f in field]
+V = Vall[:, :, idx].max(axis=1)                               # best lead per field strategy (you pick after seeing their six)
+tid = {tuple(map(int, t)): n for n, t in enumerate(ijk)}
+print(f'{len(V)} triples x {F} field strategies (round {R})')
 key = lambda a, b, c: tuple(sorted((a, b, c)))
 def score(six):
     rows = [tid[key(*t)] for t in itertools.combinations(six, 3) if key(*t) in tid]
@@ -67,4 +69,8 @@ for n, (six, (pw, pv, wo, dp)) in enumerate(rank[:40], 1):
     tri = sorted(((fw[tid[key(*t)]], t) for t in itertools.combinations(six, 3)), reverse=True)[:3]
     out.append(f"| {n} | {' / '.join(nm(U[x]) for x in six)} | {pw*100:.1f}% | {pv*100:.1f} | {wo*100:.0f} | {dp} | " +
                '; '.join(' / '.join(nm(U[x]) for x in t) + f' ({f*100:.0f}%)' for f, t in tri) + ' |')
-open('six-dd.md', 'w').write('\n'.join(out) + '\n'); print('\n'.join(out[:30]))
+open(f'rounds/six-{R}.md', 'w').write('\n'.join(out) + '\n'); print('\n'.join(out[:30]))
+json.dump([{'six': [U[x] for x in six], 'pickWin': round(pw, 4), 'pickValue': round(pv, 4), 'worst': wo, 'depth': dp,
+            'triples': [{'team': [U[x] for x in t], 'win': round(float(fw[tid[key(*t)]]), 4)}
+                        for _, t in sorted(((fw[tid[key(*t)]], t) for t in itertools.combinations(six, 3)), reverse=True)[:3]]}
+           for six, (pw, pv, wo, dp) in rank[:25]], open(f'rounds/six-{R}.json', 'w'))

@@ -3,12 +3,14 @@
 // Legal = three distinct Pokedex numbers (Alolan/Kanto, Shadow/plain collide); the universe holds no Megas and no Minior.
 // Teams are enumerated i<j<k over the universe and cut into NSHARD contiguous blocks (one per cloud session), each block
 // into NSUB contiguous sub-blocks (one per process). Output, appended so a killed run resumes where it stopped:
-//   sweep/out-<shard>-<sub>.tsv   i j k <TAB> lead0 values <TAB> lead1 values <TAB> lead2 values   (values x1000 vs each field strategy)
+//   <OUT>/out-<shard>-<sub>.tsv   i j k <TAB> lead0 values <TAB> lead1 values <TAB> lead2 values   (values x1000 vs each field strategy)
 import { readFileSync, appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import { game } from './g3m';
 const S = process.env.S!, shard = +process.env.SHARD!, nsh = +process.env.NSHARD!, sub = +(process.env.SUB ?? 0), nsub = +(process.env.NSUB ?? 1);
 const uni = JSON.parse(readFileSync(`${S}/universe-dd.json`, 'utf8'));
-const field: { A: string[]; w: number }[] = JSON.parse(readFileSync(`${S}/field-dd.json`, 'utf8'));
+// FIELD: the columns to play (default field-dd.json, round 0); a list of {A, w} or of bare strategies. OUT: output dir.
+const field: { A: string[] }[] = JSON.parse(readFileSync(`${S}/${process.env.FIELD ?? 'field-dd.json'}`, 'utf8')).map((f: any) => (Array.isArray(f) ? { A: f } : f));
+const OUTD = `${S}/${process.env.OUT ?? 'sweep'}`;
 const U: string[] = uni.U, dex: number[] = uni.dex, N = U.length;
 const all: [number, number, number][] = [];
 for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) for (let k = j + 1; k < N; k++)
@@ -16,8 +18,8 @@ for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) for (let k = j + 1; 
 const cut = (n: number, p: number, q: number) => [Math.floor((n * p) / q), Math.floor((n * (p + 1)) / q)];
 const [s0, s1] = cut(all.length, shard, nsh); const blk = all.slice(s0, s1);
 const [b0, b1] = cut(blk.length, sub, nsub); const mine = blk.slice(b0, b1);
-mkdirSync(`${S}/sweep`, { recursive: true });
-const out = `${S}/sweep/out-${shard}-${sub}.tsv`;
+mkdirSync(OUTD, { recursive: true });
+const out = `${OUTD}/out-${shard}-${sub}.tsv`;
 const done = existsSync(out) ? readFileSync(out, 'utf8').split('\n').filter((l) => l.split('\t').length === 4).length : 0;
 console.log(`shard ${shard}/${nsh} sub ${sub}/${nsub}: ${mine.length} of ${all.length} teams, ${done} already done, field ${field.length}`);
 const t0 = Date.now(); let buf = '';

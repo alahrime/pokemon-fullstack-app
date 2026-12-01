@@ -43,7 +43,11 @@ while true; do
     srcs=$(collect | tr '\n' ' ')
     out=$(python3 $SC/dd-merge.py $R sweep-r$R $srcs 2>&1); rc=$?
     log "$(echo "$out" | head -1)"
-    [ $rc = 0 ] && covered=1
+    if [ $rc = 0 ]; then covered=1
+    else                                     # units marked done but missing rows: publish them for the daemons to redo
+      python3 $SC/dd-redo.py $R $M/src-r$R $G $RD/redo-r$R.txt
+      (cd $REPO && git add $RD/redo-r$R.txt && ! git diff --cached --quiet -- $RD/redo-r$R.txt) && publish "research: Daydream round $R redo list ($(wc -l < $RD/redo-r$R.txt) units)"
+    fi
   fi
   if [ $covered = 1 ]; then
     log "round $R covered: ranking"

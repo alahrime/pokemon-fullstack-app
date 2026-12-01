@@ -12,7 +12,7 @@
 # the daemon follows the research branch and exits on converged.
 set -o pipefail
 W=$1; ROOT=$(cd "$(dirname "$0")/../../.." && pwd); cd "$ROOT"
-D=research/gbl-teams/daydream; BR=claude/dd-w-$W; NS=13; NQ=4; NP=8; NC=$(nproc)
+D=research/gbl-teams/daydream; BR=${BR:-claude/dd-w-$W}; NS=13; NQ=4; NP=8; NC=$(nproc)
 G="git -c user.name=dd-worker -c user.email=noreply@anthropic.com"
 log() { echo "$(date -u +%H:%M:%S) $*"; }
 
@@ -32,13 +32,13 @@ sync_research() {                          # follow the research branch (new col
 push() { [ -n "${NOPUSH:-}" ] && return 0; git add $D/work $D/sweep-r* 2>/dev/null; $G commit -q -m "worker $W: $1" >/dev/null 2>&1 || true
   for i in 1 2 3; do git push -q -u origin "$BR" 2>/dev/null && return 0; sleep $((i * 3)); done; log "push failed"; }
 claimed() {                                # every unit any worker has claimed for round $1, one "s q p" per line
-  git fetch -q origin '+refs/heads/claude/dd-w-*:refs/remotes/origin/dd-w-*' 2>/dev/null
-  { for ref in $(git for-each-ref --format='%(refname)' refs/remotes/origin/dd-w-); do
+  git fetch -q origin '+refs/heads/claude/dd-w*:refs/remotes/origin/ddw/dd-w*' 2>/dev/null
+  { for ref in $(git for-each-ref --format='%(refname)' refs/remotes/origin/ddw/); do
       git show "$ref:$D/work/claims-r$1.txt" 2>/dev/null; done
     cat $D/work/claims-r$1.txt 2>/dev/null; } | sort -u
 }
 finished_units() {                         # every unit any worker has finished for round $1 (reads the refs claimed() fetched)
-  { for ref in $(git for-each-ref --format='%(refname)' refs/remotes/origin/dd-w-); do
+  { for ref in $(git for-each-ref --format='%(refname)' refs/remotes/origin/ddw/); do
       git show "$ref:$D/work/done-r$1.txt" 2>/dev/null; done
     cat $D/work/done-r$1.txt 2>/dev/null; } | sort -u
 }
@@ -47,14 +47,19 @@ current_round() {                          # lowest round with columns published
     [ -f $D/rounds/complete-$r ] || { echo $r; return; }; r=$((r + 1)); done; echo 0
 }
 units() {                                  # all units of round $1 in preference order
-  if [ "$1" = 1 ]; then for p in $(seq $((NP - 1)) -1 0); do for s in $(seq 0 $((NS - 1))); do for q in $(seq 0 $((NQ - 1))); do echo "$s $q $p"; done; done; done
+  if [ "$1" = 1 ]; then for p in $(seq $((NP - 1)) -1 0); do for s in $(seq 0 $((NS - 1))); do for q in $(seq 0 $((NQ - 1))); do echo "$s $q $p"; done; done \
+    | awk -v w=$W -v p=$p 'BEGIN{srand(w * 101 + p)} {print rand() "\t" $0}' | sort -n | cut -f2; done
   else for s in $(seq 0 $((NS - 1))); do for q in $(seq 0 $((NQ - 1))); do for p in $(seq 0 $((NP - 1))); do echo "$s $q $p"; done; done; done \
     | awk -v w=$W 'BEGIN{srand(w)} {print rand() "\t" $0}' | sort -n | cut -f2; fi
 }
 shuffle() { awk -v w=$W 'BEGIN{srand(w * 7919 + systime())} {print rand() "\t" $0}' | sort -n | cut -f2; }
+SELF=$(git hash-object "$0"); sleep $((W * 7 % 60))   # stagger the first claims across workers
 ROUND=0
 while true; do
   sync_research
+  if [ "$(git hash-object "$0")" != "$SELF" ]; then      # the research branch changed this script: restart on it
+    log "script updated; restarting"; for k in "${!PID[@]}"; do kill ${PID[$k]} 2>/dev/null; done; push "restart"; exec "$0" "$W"
+  fi
   [ -f $D/rounds/converged ] && { log "converged; exiting"; for k in "${!PID[@]}"; do kill ${PID[$k]} 2>/dev/null; done; push "final"; exit 0; }
   R=$(current_round)
   if [ "$R" != "$ROUND" ]; then           # round changed: drop units of the finished round
@@ -67,6 +72,9 @@ while true; do
     if wait ${PID[$k]}; then log "done unit ${UNIT[$k]}"; echo "${UNIT[$k]}" >> $D/work/done-r$R.txt; finished=1
     else log "unit ${UNIT[$k]} failed; it will be retried"; fi
     unset "PID[$k]" "UNIT[$k]"; done
+  fin=$(claimed $R >/dev/null; finished_units $R)
+  for k in "${!PID[@]}"; do grep -qxF "${UNIT[$k]}" <<< "$fin" || continue
+    kill ${PID[$k]} 2>/dev/null; wait ${PID[$k]} 2>/dev/null; log "unit ${UNIT[$k]} finished elsewhere; dropped"; unset "PID[$k]" "UNIT[$k]"; done
   free=$((NC - ${#PID[@]}))
   if [ $free -gt 0 ]; then
     taken=$(claimed $R); fin=$(finished_units $R); running=$(printf '%s\n' "${UNIT[@]}")

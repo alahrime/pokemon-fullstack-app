@@ -23,14 +23,17 @@ const part = +(process.env.PART ?? 0), npart = +(process.env.NPART ?? 1);
 const [p0, p1] = cut(subblk.length, part, npart); const mine = subblk.slice(p0, p1);
 mkdirSync(OUTD, { recursive: true });
 const out = npart > 1 ? `${OUTD}/out-${shard}-${sub}-${part}.tsv` : `${OUTD}/out-${shard}-${sub}.tsv`;
-const done = existsSync(out) ? readFileSync(out, 'utf8').split('\n').filter((l) => l.split('\t').length === 4).length : 0;
-console.log(`shard ${shard}/${nsh} sub ${sub}/${nsub} part ${part}/${npart}: ${mine.length} of ${all.length} teams, ${done} already done, field ${field.length}`);
+// Resume by the teams present, not by line count: a file can hold duplicated rows and still miss teams in the middle
+// (an output replaced under a running unit did exactly that), and counting lines would then skip the gap for ever.
+const present = new Set(existsSync(out) ? readFileSync(out, 'utf8').split('\n').filter((l) => l.split('\t').length === 4).map((l) => l.split('\t')[0]) : []);
+const todo = mine.filter(([i, j, k]) => !present.has(`${i} ${j} ${k}`));
+console.log(`shard ${shard}/${nsh} sub ${sub}/${nsub} part ${part}/${npart}: ${mine.length} of ${all.length} teams, ${mine.length - todo.length} already done, field ${field.length}`);
 const t0 = Date.now(); let buf = '';
-for (let q = done; q < mine.length; q++) {
-  const [i, j, k] = mine[q], T = [U[i], U[j], U[k]];
+for (let q = 0; q < todo.length; q++) {
+  const [i, j, k] = todo[q], T = [U[i], U[j], U[k]];
   const leads = [[T[0], T[1], T[2]], [T[1], T[0], T[2]], [T[2], T[0], T[1]]];
   buf += `${i} ${j} ${k}\t` + leads.map((A) => field.map((f) => Math.round(game(A, f.A).v * 1000)).join(' ')).join('\t') + '\n';
-  if ((q + 1) % 25 === 0 || q === mine.length - 1) { appendFileSync(out, buf); buf = '';
-    const r = (q + 1 - done) / ((Date.now() - t0) / 1000); if ((q + 1) % 500 === 0 || q === mine.length - 1) console.log(`  ${q + 1}/${mine.length} teams, ${r.toFixed(2)} teams/s, eta ${((mine.length - q - 1) / r / 3600).toFixed(2)} h`); }
+  if ((q + 1) % 25 === 0 || q === todo.length - 1) { appendFileSync(out, buf); buf = '';
+    const r = (q + 1) / ((Date.now() - t0) / 1000); if ((q + 1) % 500 === 0 || q === todo.length - 1) console.log(`  ${q + 1}/${todo.length} teams, ${r.toFixed(2)} teams/s, eta ${((todo.length - q - 1) / r / 3600).toFixed(2)} h`); }
 }
 console.log('DONE', out);

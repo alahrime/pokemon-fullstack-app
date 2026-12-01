@@ -93,6 +93,21 @@ describe('Diagnostics screen', () => {
     fireEvent.click(getByText('Ranking fit'));
     expect(container.querySelectorAll('.diag-col').length).toBeGreaterThanOrEqual(2);
   });
+  it('walks every Daydream Destinations round and the season changes', () => {
+    const { container, getByText } = renderApp(<DiagnosticsScreen />);
+    fireEvent.click(getByText('Daydream Destinations'));
+    const chips = [...container.querySelectorAll('.ts-phases .chip-btn')];
+    // one chip per round, plus Season changes
+    expect(chips.length).toBeGreaterThanOrEqual(2);
+    for (const c of chips) {
+      fireEvent.click(c);
+      expect(c.getAttribute('aria-selected')).toBe('true');
+      expect(container.querySelectorAll('.diag-list > li').length).toBeGreaterThan(0);
+    }
+    // a round's chart column selects that round
+    fireEvent.click(container.querySelectorAll('.ts-band')[0]);
+    expect(container.querySelector('.ts-phases .is-active')?.textContent).toMatch(/^Round 0/);
+  });
   it('names moveset variants by their moves', () => {
     expect(pieceName('dunsparce#ASTONISH')).toBe('Dunsparce · Astonish');
     expect(pieceName('empoleon#METAL_SOUND-HYDRO_CANNON-DRILL_PECK')).toBe('Empoleon · Metal Sound / Hydro Cannon / Drill Peck');

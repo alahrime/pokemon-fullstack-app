@@ -74,7 +74,7 @@ edge = float(re.search(r'in-pool edge ([\d.]+)%', L).group(1)) / 100
 json.dump({'poolStrategies': pool, 'poolGames': games, 'edge': edge}, open(f'{M}/rounds/info-{N}.json', 'w'))
 print(f'round {N}: pool {pool}, {games} games, edge {edge:.4f}, {len(n)} new columns, {len(c)} columns in all')
 E
-    cp rounds/columns.json rounds/field-$N.json rounds/new-columns-$N.json rounds/info-$N.json rounds/pool.json rounds/round-$N.log $RD/
+    cd $M && cp rounds/columns.json rounds/field-$N.json rounds/new-columns-$N.json rounds/info-$N.json rounds/pool.json rounds/round-$N.log $RD/
     publish "research: Daydream round $N equilibrium ($(python3 -c "import json;print(len(json.load(open('rounds/field-$N.json'))))") strategies, $(python3 -c "import json;print(len(json.load(open('rounds/new-columns-$N.json'))))") new sweep columns)"
     log "round $N columns published"; R=$N; continue
   fi

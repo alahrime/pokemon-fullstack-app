@@ -4,10 +4,11 @@ import { Sprite } from '../components/Sprite';
 import { displayName, parseRef, speciesOf } from '../lib/data';
 
 /**
- * The Daydream Destinations team search (research/gbl-teams/daydream), round by round.
+ * The Daydream Destinations team search, round by round: a frozen record of its findings.
  *
- * Every figure comes from daydream-search.json, which research/gbl-teams/scripts/dd-export-app.py writes from the
- * committed round outputs. Nothing here is typed by hand, so each round of the search is one export away from this tab.
+ * Every figure comes from daydream-search.json, exported from the search's round outputs when it was stopped after
+ * round 2 (December 2026). The search code and raw data were removed afterwards, so this file is the whole record and
+ * is not regenerated; nothing in it is typed by hand.
  *
  * The method is an exhaustive double oracle: each round solves the equilibrium of a pool of teams, then plays EVERY
  * legal team of 3 (every lead, full 3v3) against that equilibrium. Teams that beat it join the pool; the search has
@@ -80,13 +81,14 @@ export function DaydreamFindings() {
           note={`latest equilibrium fields ${last.field.length} strategies, from ${last.columns} swept columns`} />
         <Stat label="Best team vs the mix" value={pct(last.bestValue, 1)} warn={!last.converged}
           note={last.converged ? `no legal team clears the ${pct(STOP, 1)} stop line: converged`
-            : `${last.above515.toLocaleString()} teams still clear the ${pct(STOP, 1)} stop line, so the search continues`} />
+            : `${last.above515.toLocaleString()} teams still clear the ${pct(STOP, 1)} stop line: stopped after round ${last.round}, short of convergence`} />
       </section>
 
       <p className="text-muted diag-read">
         <strong>{D.meta.season}.</strong> {D.meta.rules.join(' · ')}. Moves from {D.meta.source}. Each round solves the
-        equilibrium of a pool of teams, then plays every legal team against it; teams that beat it join the pool. Until the
-        best team falls under the stop line, rankings and sixes are measured against a meta that would still move.
+        equilibrium of a pool of teams, then plays every legal team against it; teams that beat it join the pool. The search
+        was stopped after round {last.round} to save compute, with the best team {pct(last.bestValue - 0.5, 1).replace('%', ' points')} above an even
+        score against the mix: close to an equilibrium, so read the last round as the meta to prepare for, give or take.
       </p>
 
       <section className="panel mb-4">
@@ -181,6 +183,39 @@ function AboveChart({ selected, onPick }: { selected?: number; onPick: (r: numbe
   );
 }
 
+/** Each Pokémon's presence in a round's mix (the summed share of the mix teams that bring it), with the change from
+ *  the previous round: which pieces the equilibrium leans on, and which the search moved toward or away from. */
+function presence(r: Round) {
+  const m = new Map<string, number>();
+  for (const f of r.field) for (const p of f.team) m.set(p, (m.get(p) ?? 0) + f.share);
+  const total = r.field.reduce((a, f) => a + f.share, 0) || 1;
+  for (const [k, v] of m) m.set(k, v / total);
+  return m;
+}
+function PieceChart({ r }: { r: Round }) {
+  const now = presence(r), prevRound = D.rounds.find((x) => x.round === r.round - 1);
+  const prev = prevRound ? presence(prevRound) : null;
+  const rows = [...now].sort((a, b) => b[1] - a[1]).slice(0, 16);
+  const RH = 22, LW = 190, VW = 110, CW = W - LW - VW, H2 = rows.length * RH + 8, max = rows[0]?.[1] ?? 1;
+  return (
+    <svg className="ts-chart" style={{ maxWidth: 640 }} viewBox={`0 0 ${W} ${H2}`} role="img" aria-label={`Pokémon presence in the round ${r.round} mix`}>
+      {rows.map(([p, v], i) => {
+        const y = 4 + i * RH, d = prev ? v - (prev.get(p) ?? 0) : null;
+        return (
+          <g key={p}>
+            <title>{`${movesOf(p)}: in ${pct(v, 1)} of the mix${d != null ? ` (${d >= 0 ? '+' : ''}${(d * 100).toFixed(1)} points from round ${r.round - 1})` : ''}`}</title>
+            <text className="ts-axis" x={LW - 8} y={y + RH / 2 + 4} textAnchor="end">{ddPieceName(p)}</text>
+            <rect className="ts-bar is-w2" x={LW} y={y + 3} width={Math.max(2, (v / max) * CW)} height={RH - 7} />
+            <text className="ts-label" x={LW + Math.max(2, (v / max) * CW) + 6} y={y + RH / 2 + 4}>
+              {pct(v)}{d != null && Math.abs(d) >= 0.005 ? ` ${d > 0 ? '▲' : '▼'}${Math.abs(d * 100).toFixed(0)}` : ''}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 function RoundView({ r }: { r: Round }) {
   const top = r.field[0]?.share ?? 1;
   return (
@@ -192,6 +227,10 @@ function RoundView({ r }: { r: Round }) {
           note={`new mix strategies, each played by all ${D.meta.teams.toLocaleString()} teams on every lead (${((r.newColumns * 3 * D.meta.teams) / 1e6).toFixed(1)}M games)`} />
         <Stat label="Teams above the stop line" value={r.above515.toLocaleString()} warn={!r.converged}
           note={`${r.above52.toLocaleString()} of them above 52%; the best averages ${pct(r.bestValue, 1)} against the mix`} />
+      </section>
+      <section className="panel mb-4">
+        <div className="hud-label diag-col-head">Who the meta is built on: share of the round {r.round} mix each Pokémon appears in</div>
+        <PieceChart r={r} />
       </section>
       <div className="diag-split">
         <section className="panel diag-col">

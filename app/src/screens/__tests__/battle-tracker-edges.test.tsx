@@ -256,7 +256,8 @@ describe('saved teams', () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Add battle/ }));
     const yours = within(screen.getByRole('group', { name: 'Your team' }));
-    fireEvent.click(yours.getByRole('button', { name: /^Use Medicham/ }));
+    // The saved teams arrive from an async fetch: under a loaded full-suite run a synchronous query beat them.
+    fireEvent.click(await yours.findByRole('button', { name: /^Use Medicham/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Win' }));
     await waitFor(() => expect(G.startSet).toHaveBeenCalledWith(expect.objectContaining({ team: ['medicham', 'azumarill', 'registeel'] })));
   });

@@ -219,7 +219,9 @@ console.log('\n── league membership (ranked) ──────────�
     const wheel = (id: string) => sp.forms!.morpeko_full_belly.chargeMoves.concat(sp.forms!.morpeko_hangry.chargeMoves).find((c) => c.id === id)!;
     const A = mkBattleMon(e, sp.fastMoves[0], [wheel('AURA_WHEEL_ELECTRIC')], sp.types);
     const B = mkBattleMon(fe, foe.fastMoves[0], [foe.chargeMove], foe.types);
-    const throws = battle(A, B, 0, 0, 0, 0).log.filter((l) => l.actor === 'A' && l.kind === 'charge').map((l) => l.damage);
+    // Morpeko holds both shields: this checks the form change, which needs it alive for two throws. Unshielded, the
+    // check tracked move balance instead — Rock Slide at 40 energy (it was 45) KOs it after one.
+    const throws = battle(A, B, 2, 0, 0, 0).log.filter((l) => l.actor === 'A' && l.kind === 'charge').map((l) => l.damage);
     const elec = dmg(e.atk, fe.def, wheel('AURA_WHEEL_ELECTRIC'), foe.types);
     const dark = dmg(e.atk * buffMultiplier(1), fe.def, wheel('AURA_WHEEL_DARK'), foe.types);
     check('...Aura Wheel is Electric first, then Dark once Hangry',

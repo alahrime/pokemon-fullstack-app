@@ -38,7 +38,6 @@ import { myMatches } from './lib/matches';
 const RankingsScreen = lazyChunk(() => import('./screens/RankingsScreen').then((m) => ({ default: m.RankingsScreen })));
 const TeamBuilderScreen = lazyChunk(() => import('./screens/TeamBuilderScreen').then((m) => ({ default: m.TeamBuilderScreen })));
 const CoresScreen = lazyChunk(() => import('./screens/CoresScreen').then((m) => ({ default: m.CoresScreen })));
-const DiagnosticsScreen = lazyChunk(() => import('./screens/DiagnosticsScreen').then((m) => ({ default: m.DiagnosticsScreen })));
 const MovesScreen = lazyChunk(() => import('./screens/MovesScreen').then((m) => ({ default: m.MovesScreen })));
 const FormatBuilderScreen = lazyChunk(() =>
   import('./screens/FormatBuilderScreen').then((m) => ({ default: m.FormatBuilderScreen })),
@@ -121,7 +120,7 @@ function Nav() {
   );
 }
 
-/** Diagnostics reachable by query string, kept out of the nav. */
+/** Audits reachable by query string, kept out of the nav. */
 const AUDIT = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('audit');
 
 function Screens() {
@@ -144,8 +143,6 @@ function Screens() {
       return <LazyScreen key="show6"><TeamBuilderScreen size={6} /></LazyScreen>;
     case 'cores':
       return <LazyScreen key="cores"><CoresScreen /></LazyScreen>;
-    case 'diagnostics':
-      return <LazyScreen key="diagnostics"><DiagnosticsScreen /></LazyScreen>;
     case 'moves':
       return <LazyScreen key="moves"><MovesScreen /></LazyScreen>;
     case 'formats':

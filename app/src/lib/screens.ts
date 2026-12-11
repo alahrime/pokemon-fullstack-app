@@ -72,14 +72,6 @@ export const SCREEN_DEFS: ScreenDef[] = [
     blurb: 'Two that cover each other, and the third that finishes them.',
   },
   {
-    id: 'diagnostics',
-    label: 'Diagnostics',
-    kicker: 'The method',
-    glyph: '◎',
-    hue: 'var(--type-steel)',
-    blurb: 'How much the rankings can say, and the exhaustive team searches behind them.',
-  },
-  {
     id: 'moves',
     label: 'Moves',
     kicker: 'The catalogue',
@@ -214,7 +206,7 @@ export const SECTIONS: SectionDef[] = [
     glyph: '◈',
     hue: 'var(--type-dragon)',
     blurb: 'Read a Pokémon, a matchup or a whole league.',
-    screens: ['report', 'battle', 'moves', 'rankings', 'diagnostics'],
+    screens: ['report', 'battle', 'moves', 'rankings'],
   },
   {
     id: 'teams',

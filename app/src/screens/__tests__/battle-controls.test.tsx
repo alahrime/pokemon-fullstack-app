@@ -359,6 +359,38 @@ describe('BattleScreen — the console and its timeline', () => {
     expect(hpText(container)).toEqual(end);
   });
 
+  it('holds turn 0 before a 1-turn fast move lands, and shows its hit one step later', async () => {
+    // A 1-turn fast move registers on the engine's turn 0, so a timeline that
+    // read "turn 0" as "everything logged at turn 0" opened on a hit already
+    // taken. Step 0 is before anything is thrown; the hit lands at step 1.
+    const { container } = renderApp(<BattleScreen />);
+    const [a, b] = sides(container);
+    await setSpecies(a, 'Toxapex');
+    await setSpecies(b, 'Araquanid');
+    const fastCol = a.querySelectorAll('.moves-col')[0];
+    fireEvent.click(fastCol.querySelector('.move-picker-btn')!);
+    const bite = [...fastCol.querySelectorAll('.move-picker-row')]
+      .find((r) => r.querySelector('.move-picker-name')!.textContent === 'Bite')!;
+    fireEvent.click(bite);
+    await waitFor(() => expect(fastCol.textContent).toMatch(/Bite/));
+
+    const tl = container.querySelector('.tl') as HTMLElement;
+    fireEvent.keyDown(tl, { key: 'Home' });
+    expect(tl.getAttribute('aria-valuenow')).toBe('0');
+    expect(container.querySelector('.bt-clock')!.textContent).toMatch(/^0\.0s/);
+    const full = hpText(container);
+    expect(full.every((t) => { const [x, y] = t!.split(' / '); return x === y; })).toBe(true);
+    expect([...container.querySelectorAll('.bt-status-energy')].map((e) => e.textContent)).toEqual(['0energy', '0energy']);
+
+    // One step on: Bite has landed after its single 500ms turn.
+    fireEvent.keyDown(tl, { key: 'ArrowRight' });
+    expect(container.querySelector('.bt-clock')!.textContent).toMatch(/^0\.5s/);
+    const [hpA, hpB] = hpText(container);
+    expect(hpA).toBe(full[0]);
+    const [nowB, maxB] = hpB!.split(' / ').map(Number);
+    expect(nowB).toBeLessThan(maxB);
+  });
+
   it('starts a side below full HP from Options, and names the setting on the closed fold', () => {
     const { container } = renderApp(<BattleScreen />);
     const a = sides(container)[0];

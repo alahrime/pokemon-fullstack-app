@@ -14,14 +14,27 @@ export interface Frame {
 }
 
 /**
- * The fight as of `turn`: the last logged action at or before it, with shields
- * counted down by each shielded hit. The log is in turn order, so this stops
- * at the first action past the turn.
+ * The timeline counts turns *elapsed*, not the engine's turn index. The engine
+ * logs an action on the 0-based turn it registers in, so a 1-turn fast move
+ * thrown first is logged at turn 0 — reading "step 0" as "everything logged at
+ * turn 0" would open on a hit already taken. Instead an action lands at the end
+ * of its turn, step `turn + 1`, and step 0 is the fight before anything is
+ * thrown. A step is 500ms, so `step * 0.5` is the clock.
  */
-export function frameAt(log: BattleLogEntry[], turn: number, start: Frame): Frame {
+export const landsAt = (e: BattleLogEntry): number => e.turn + 1;
+
+/** The last step of a fight: the one its final action lands on. */
+export const lastStep = (log: BattleLogEntry[]): number => (log.length ? landsAt(log[log.length - 1]) : 0);
+
+/**
+ * The fight as of `step`: every action that has landed by then, with shields
+ * counted down by each shielded hit. Step 0 is `start`. The log is in turn
+ * order, so this stops at the first action still to land.
+ */
+export function frameAt(log: BattleLogEntry[], step: number, start: Frame): Frame {
   let f = start;
   for (const e of log) {
-    if (e.turn > turn) break;
+    if (landsAt(e) > step) break;
     f = {
       hpA: e.hpA,
       hpB: e.hpB,
@@ -65,7 +78,7 @@ export function BattleTimeline({
   nameB,
 }: {
   log: BattleLogEntry[];
-  /** The turn shown. */
+  /** The step shown: turns elapsed, 0 before anything is thrown (see `landsAt`). */
   turn: number;
   onPreview: (turn: number | null) => void;
   onPin: (turn: number) => void;
@@ -75,7 +88,7 @@ export function BattleTimeline({
   nameA: string;
   nameB: string;
 }) {
-  const total = Math.max(1, log.length ? log[log.length - 1].turn : 1);
+  const total = Math.max(1, lastStep(log));
   const track = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState<{ mark: Mark; side: Side } | null>(null);
   const lanes: Record<Side, Mark[]> = { A: [], B: [] };
@@ -93,7 +106,7 @@ export function BattleTimeline({
     let best: Mark | null = null;
     let bestD = (8 / r.width) * total;
     for (const m of lanes[side]) {
-      const d = Math.abs(m.e.turn - at);
+      const d = Math.abs(landsAt(m.e) - at);
       if (d <= bestD) [best, bestD] = [m, d];
     }
     setTip(best ? { mark: best, side } : null);
@@ -103,7 +116,7 @@ export function BattleTimeline({
   const tipText = (m: Mark, side: Side): string[] => {
     const { e } = m;
     const defenderMax = e.actor === 'A' ? maxHpB : maxHpA;
-    const at = `${(e.turn * 0.5).toFixed(1)}s`;
+    const at = `${(landsAt(e) * 0.5).toFixed(1)}s`;
     if (m.shield) return [`Shield · ${side === 'A' ? nameA : nameB}`, `blocks ${e.moveName}`, at];
     const mv = moveOf(e.actor, e.moveName);
     const lines = [e.moveName];
@@ -149,12 +162,12 @@ export function BattleTimeline({
           <div key={side} className={`tl-lane is-${side.toLowerCase()}`}>
             {lanes[side].map((m, i) =>
               m.shield ? (
-                <span key={i} className="tl-shield" style={{ left: pct(m.e.turn) }} />
+                <span key={i} className="tl-shield" style={{ left: pct(landsAt(m.e)) }} />
               ) : (
                 <span
                   key={i}
-                  className={`tl-ev is-${m.e.kind}${m.e.shielded ? ' is-shielded' : ''}${m.e.turn > turn ? ' is-future' : ''}`}
-                  style={{ left: pct(m.e.turn), ...typeVar(moveOf(side, m.e.moveName)) }}
+                  className={`tl-ev is-${m.e.kind}${m.e.shielded ? ' is-shielded' : ''}${landsAt(m.e) > turn ? ' is-future' : ''}`}
+                  style={{ left: pct(landsAt(m.e)), ...typeVar(moveOf(side, m.e.moveName)) }}
                 />
               ),
             )}
@@ -165,7 +178,7 @@ export function BattleTimeline({
           <div
             className={`tl-tip is-${tip.side.toLowerCase()}`}
             // Anchored to its mark, pulled inward near either end so it stays on the track.
-            style={{ left: pct(tip.mark.e.turn), translate: `${-(tip.mark.e.turn / total) * 100}% 0` }}
+            style={{ left: pct(landsAt(tip.mark.e)), translate: `${-(landsAt(tip.mark.e) / total) * 100}% 0` }}
           >
             {tipText(tip.mark, tip.side).map((l, i) => (i === 0 ? <b key={i}>{l}</b> : <span key={i}>{l}</span>))}
           </div>

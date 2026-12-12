@@ -251,6 +251,18 @@ class ActionLogic {
 			}
 		}
 
+		// If opponent is Minior Meteor, hold onto energy for as long as possible until it changes form
+		if(opponent.activeFormId == "minior_meteor" && 100 - poke.energy >= poke.fastMove.energyGain && turnsToLive > poke.fastMove.turns){
+			battle.logDecision(poke, " is saving its energy for an opponent's weaker form.");
+			return;
+		}
+
+		// If Minior Meteor, hold onto energy for as long as possible until it changes form
+		if(poke.activeFormId == "minior_meteor" && 100 - poke.energy >= poke.fastMove.energyGain && turnsToLive > poke.fastMove.turns){
+			battle.logDecision(poke, " is saving its energy for its high attack form.");
+			return;
+		}
+
 		// Optimize move timing to reduce free turns
 		if(poke.optimizeMoveTiming){
 			var targetCooldown = 500; // Look to throw moves when opponent is at this cooldown or lower
@@ -353,8 +365,6 @@ class ActionLogic {
 					optimizeTiming = false;
 				}
 
-
-
 				if(optimizeTiming){
 					battle.logDecision(poke, " is optimizing move timing");
 					return;
@@ -390,6 +400,26 @@ class ActionLogic {
 		var bestChargedDamage = DamageCalculator.damage(poke, opponent, poke.bestChargedMove);
 		var bestCycleDamage = bestChargedDamage + (fastDamage * Math.ceil(poke.bestChargedMove.energy / poke.fastMove.energyGain));
 		var minimumCycleThreshold = 2;
+
+		// If it will take multiple best Charged Attacks to KO, prefer a self buffing move if available
+		if(poke.activeChargedMoves.length > 1 && ! poke.bestChargedMove.selfBuffing && opponent.hp / bestChargedDamage > 1 && opponent.hp / bestCycleDamage > 0.8){
+			let selfBuffMove = poke.activeChargedMoves.find(m => m != poke.bestChargedMove && m.selfBuffing && m.energy <= poke.energy);
+
+			battle.logDecision(poke, " is considering self buffing moves");
+
+			if(selfBuffMove && selfBuffMove.dpe / poke.bestChargedMove.dpe > 0.6 && selfBuffMove.energy - poke.bestChargedMove.energy <= 10) {
+				let moveIndex = poke.chargedMoves.indexOf(selfBuffMove);
+
+				action = new TimelineAction(
+					"charged",
+					poke.index,
+					turns,
+					moveIndex,
+					{shielded: false, buffs: false, priority: poke.priority});
+
+				return action;
+			}
+		}
 
 		// Prefer non-debuffing moves when it will take multiple to KO
 		if(poke.bestChargedMove.selfDebuffing && poke.bestChargedMove.energy > poke.fastestChargedMove.energy && poke.bestChargedMove.dpe / poke.fastestChargedMove.dpe < 2){
@@ -1238,6 +1268,12 @@ class ActionLogic {
 		// Save shields in Aegislash shield form to protect Blade form
 
 		if(defender.activeFormId == "aegislash_shield" && move.damage * 2 < defender.hp){
+			useShield = false;
+		}
+
+		// Save shields in Minior Meteor form to protect Core  form
+
+		if(defender.activeFormId == "minior_meteor" && move.damage * 2 < defender.hp){
 			useShield = false;
 		}
 

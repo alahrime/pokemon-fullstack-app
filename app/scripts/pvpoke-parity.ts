@@ -3,7 +3,8 @@
  *
  * data-src/pvpoke-sweep-1500.json holds PvPoke's result for every pair of the
  * top 50 Great League species at 0, 1 and 2 shields, produced by running its
- * real Battle/Pokemon classes on pvpoke.com (app/tools/pvpoke-sweep.js). This
+ * real Battle/Pokemon classes (app/vendor/pvpoke, via app/tools/pvpoke-sweep-node.ts;
+ * app/tools/pvpoke-sweep.js does the same on pvpoke.com). This
  * replays each fight here on identical inputs - PvPoke's default IVs and
  * levels, its recommended movesets - and reports how often we land on the
  * same result.
@@ -99,8 +100,8 @@ const ours = (optimised: boolean) => (sh: number, i: number, j: number): number[
 const ENGINES: [string, (sh: number, i: number, j: number) => number[], number][] = [
   ['A  vendored PvPoke', vendored, 100],
   ['A  via adapter (our ids)', adapted, 100],
-  ['B  ours, optimised timing', ours(true), 93.6],
-  ['B  ours, immediate timing', ours(false), 61.9],
+  ['B  ours, optimised timing', ours(true), 93.9],
+  ['B  ours, immediate timing', ours(false), 62.8],
 ];
 const failures: string[] = [];
 

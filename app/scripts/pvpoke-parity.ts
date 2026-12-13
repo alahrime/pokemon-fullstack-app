@@ -100,8 +100,8 @@ const ours = (optimised: boolean) => (sh: number, i: number, j: number): number[
 const ENGINES: [string, (sh: number, i: number, j: number) => number[], number][] = [
   ['A  vendored PvPoke', vendored, 100],
   ['A  via adapter (our ids)', adapted, 100],
-  ['B  ours, optimised timing', ours(true), 93.9],
-  ['B  ours, immediate timing', ours(false), 62.8],
+  ['B  ours, optimised timing', ours(true), 94.9],
+  ['B  ours, immediate timing', ours(false), 63.1],
 ];
 const failures: string[] = [];
 

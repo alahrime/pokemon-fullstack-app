@@ -1,7 +1,15 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { fireEvent, waitFor, within } from '@testing-library/react';
 import { renderApp } from '../../test/render';
 import { BattleScreen } from '../BattleScreen';
+
+// The opening matchup is a seeded draw from the Great pool, so it moves whenever the pool does (the PvPoke refresh that
+// released Pyukumuku turned Marowak/Azumarill into Toxapex/Araquanid). Tests below read its roll's rank and its
+// turn-0 HP, so the pair is pinned here rather than left to whichever species the seed lands on.
+vi.mock('../../lib/data', async (orig) => {
+  const real = await orig<typeof import('../../lib/data')>();
+  return { ...real, randomMatchup: (lg: Parameters<typeof real.randomMatchup>[0]) => (lg === 'great' ? ['marowak', 'azumarill'] : real.randomMatchup(lg)) };
+});
 
 beforeEach(() => localStorage.clear());
 

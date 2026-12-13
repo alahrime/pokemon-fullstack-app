@@ -227,7 +227,7 @@ describe('combined flows, signed in', () => {
     let s = Number(process.env.COMBO_SEED ?? 12345);
     const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
     const pickOne = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)];
-    const screens = ['Report', 'Battle', 'Moves', 'Rankings', 'Diagnostics', 'GBL Teams', 'Show 6', 'Cores', 'Formats', 'Matches', 'Friends', 'Chat', 'Tournaments', 'Records'];
+    const screens = ['Report', 'Battle', 'Moves', 'Rankings', 'GBL Teams', 'Show 6', 'Cores', 'Formats', 'Matches', 'Friends', 'Chat', 'Tournaments', 'Records'];
     const trail: string[] = [];
     for (let i = 0; i < Number(process.env.COMBO_STEPS ?? 120); i++) {
       const roll = rnd();

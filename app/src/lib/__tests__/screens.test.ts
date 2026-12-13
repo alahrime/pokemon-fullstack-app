@@ -41,7 +41,7 @@ describe('sections', () => {
   });
   it('orders the sections and their screens as specified', () => {
     expect(SECTIONS.map((s) => s.id)).toEqual(['analyze', 'teams', 'play']);
-    expect(SECTIONS[0].screens).toEqual(['report', 'battle', 'moves', 'rankings', 'diagnostics']);
+    expect(SECTIONS[0].screens).toEqual(['report', 'battle', 'moves', 'rankings']);
     expect(SECTIONS[1].screens).toEqual(['gbl', 'show6', 'cores', 'formats']);
     expect(SECTIONS[2].screens).toEqual(['matchmaking', 'match', 'friends', 'chat', 'tournaments', 'records', 'tracker', 'player']);
   });

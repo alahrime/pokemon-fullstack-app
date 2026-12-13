@@ -75,56 +75,9 @@ export const TIERS = (lg: LeagueId): string[] => RANKINGS[lg].tiers;
 export const DEFAULT_TIER = (lg: LeagueId): string => RANKINGS[lg].defaultTier;
 export const ENGINE_REV = (lg: LeagueId): number => RANKINGS[lg].engineRev;
 
-/** The Bradley-Terry diagnostics for a league and tier, if the build emitted them. */
+/** The Bradley-Terry fit for a league and tier, if the build emitted it (checked by verify-data). */
 export const btFitFor = (lg: LeagueId, tier: string): BTFitSummary | undefined =>
   RANKINGS[lg].btFit?.[tier];
-
-/**
- * Cyclic share at every tier, which is the finding a single whole-field fit
- * hid: transitivity is not uniform. The head of a format is where Pokemon are
- * picked to check each other, so it is where cycles concentrate — every tier
- * measures MORE cyclic than the full roster, whose long transitive tail (bad
- * Pokemon lose to everything, which is perfectly orderable) dilutes it.
- */
-export function btCyclicByTier(lg: LeagueId): { tier: string; cyclicPct: number; n: number }[] {
-  const fit = RANKINGS[lg].btFit;
-  if (!fit) return [];
-  return RANKINGS[lg].tiers
-    .filter((t) => fit[t])
-    .map((t) => ({ tier: t, cyclicPct: fit[t].cyclicPct, n: fit[t].n }));
-}
-
-/**
- * Both rankings side by side: the composite Overall and the Bradley-Terry
- * strength, each with its own position, for the Diagnostics screen.
- */
-export function btComparison(lg: LeagueId, tier: string) {
-  // Both sides restricted to the same tier, so the comparison is like with
-  // like. The fit is run per tier for exactly this reason.
-  const overall = (e: RawEntry) => e.tiers[tier].rec[0];
-  const ent = RANKINGS[lg].entries.filter(
-    (e) => e.tiers[tier] && e.bt?.[tier] !== undefined && e.bt?.[tier] !== null,
-  );
-  const byComposite = [...ent].sort((a, b) => overall(b) - overall(a));
-  const byBt = [...ent].sort((a, b) => (b.bt![tier] ?? 0) - (a.bt![tier] ?? 0));
-  const cPos = new Map(byComposite.map((e, i) => [e.ref, i + 1]));
-  const bPos = new Map(byBt.map((e, i) => [e.ref, i + 1]));
-  const rows = byComposite.map((e) => ({
-    ref: e.ref,
-    name: e.name,
-    composite: overall(e),
-    compositeRank: cPos.get(e.ref)!,
-    bt: e.bt![tier] ?? 0,
-    btRank: bPos.get(e.ref)!,
-    delta: cPos.get(e.ref)! - bPos.get(e.ref)!,
-  }));
-  // Spearman between the two orderings, which is the headline "do these agree".
-  const n = rows.length;
-  let d2 = 0;
-  for (const r of rows) d2 += (r.compositeRank - r.btRank) ** 2;
-  const rho = n > 1 ? 1 - (6 * d2) / (n * (n * n - 1)) : 1;
-  return { rows, rho };
-}
 
 /** The team-builder candidate pool: top N by Overall at the default tier. */
 export function teamPool(lg: LeagueId): string[] {

@@ -1,6 +1,6 @@
 # Handoff — paragon-iv platform build
 
-**Written:** 2026-09-01. **Last updated:** 2026-11-17 (twentieth session: Around-your-roll stat floor grows level and CP minimums and a LVL column, the four floor sliders redrawn, ranking panel no longer slides over the floor chart; the user refines this in the next session; nineteenth session: lit species hero on both Report pages, ranking window holds still, lit Report/Analysis + Rank/Breakpoints/Bulkpoints tabs, powered-up search, light-theme contrast, edge-reveal nav on narrow desktop windows; nothing outstanding; eighteenth: nav and section rail tuck to an edge strip and reveal on hover; seventeenth: Report screen split into Report and Analysis pages; plus GBL team-search research in `research/gbl-teams/`; see "Start here"). **Branch:** `main`, pushed and up to date
+**Written:** 2026-09-01. **Last updated:** 2026-12-11 (twenty-first session: a Daydream Destinations team-search experiment, shipped as a Diagnostics tab and then removed along with the whole Diagnostics screen; the user starts a new feature in the next session; twentieth session: Around-your-roll stat floor grows level and CP minimums and a LVL column, the four floor sliders redrawn, ranking panel no longer slides over the floor chart; the user refines this in the next session; nineteenth session: lit species hero on both Report pages, ranking window holds still, lit Report/Analysis + Rank/Breakpoints/Bulkpoints tabs, powered-up search, light-theme contrast, edge-reveal nav on narrow desktop windows; nothing outstanding; eighteenth: nav and section rail tuck to an edge strip and reveal on hover; seventeenth: Report screen split into Report and Analysis pages; plus GBL team-search research in `research/gbl-teams/`; see "Start here"). **Branch:** `main`, pushed and up to date
 with `origin/main`. Start at **"Start here — next session"** directly below the milestone table, then
 the newest "Where this session left off" — those are the only parts of this document that are
 about *right now*; everything under them is standing reference.
@@ -42,6 +42,35 @@ design authority; the plans argue from it.
 
 ## Start here — next session
 
+**Twenty-first session, 2026-11-30 → 12-11: Daydream Destinations team search, then the Diagnostics screen removed (merged to `main` through PRs #11 and #12; NO migrations).** The user starts a **new feature** in the next session: ask what it is. Nothing from this session is outstanding in the app.
+
+**Net effect on `main`:**
+- **The Diagnostics screen is gone** (PR #12). That covers all three views (Ranking fit, GL team search, Daydream Destinations), `gbl-team-search.json`, `daydream-search.json`, `btComparison`, `btCyclicByTier`, the `diag-*`/`ts-*` CSS block and the tests that drove them.
+  - Analyze is now Report, Battle, Moves, Rankings, and `section-rail.test` expects 4 tabs.
+  - `'diagnostics'` is no longer a `Screen`. An old `#/analyze/diagnostics` link falls back to the landing page (`screenFromHash`; checked in the browser).
+  - `.diag`, `.diag-error` and `.diag-warn` stay, because `PoolPreview` (format builder) builds `diag-${level}` dynamically.
+- `npm run check` 2071/2071 locally.
+
+**Left in place, now without a reader (candidates for a cleanup, ask first):**
+- `btFitFor` and the Bradley-Terry fit in the rankings artefact (`scripts/bradley-terry.ts`). `verify-data` still asserts it, but nothing in the UI reads it any more.
+- `research/gbl-teams/` (the earlier GBL team-search research). Its `scripts/export-app.py` writes `app/src/data/gbl-team-search.json`, which no longer exists or has a reader.
+
+**Needs the user (cannot be done from a session):** 46 `claude/dd-*` branches on GitHub hold raw sweep output. Deleting them was refused (HTTP 403: sessions may only push their own branch). From a clone:
+`git push origin --delete $(git ls-remote origin 'refs/heads/claude/dd-*' | awk '{sub("refs/heads/","",$2); print $2}')`
+
+**What the experiment was, in case it comes back:**
+- The aim was an exhaustive Great League team-of-3 search for the Daydream Destinations season (PvPoke's `preview-december-2026` branch; Play! Pokémon rules: no Megas, Minior banned, Mimikyu legal).
+- It was a double oracle over all 566,916 legal teams of 152 Pokémon, played in full 3v3 games on every lead. The work was fanned out to up to 26 cloud worker sessions.
+- Three sweeps ran (rounds 0–2, ~199M games). It was stopped after round 2, short of convergence: the best team scored 52.5% against the mix, and 20 teams were above the 51.5% stop line. The user judged it too expensive for what it showed.
+- The code is recoverable from the pre-squash history of branch `claude/vibrant-ritchie-p5ncz2` (commits before `aa77fd1`).
+
+**Lessons for any future cloud fan-out:**
+- A worker session's container pauses whenever the session is idle. A `nohup` job only advances while a harness-tracked background task (`run_in_background`) keeps the session awake.
+- Workers refuse new jobs sent by another session (they ask the user), and a minority of launches were blocked by their safety classifier. Put the job in the session's initial prompt.
+- `git stash` around a merge swaps out files that running processes are appending to, so the appended rows are lost silently. Never stash a working tree with live outputs.
+- Resume from the content of an output file, not from its line count.
+- Worker usage adds up fast. The user hit a usage limit mid-run; check with them before scaling out.
+
 **Twentieth session, 2026-11-16/17: the stat floor (pushed straight to `main`; NO migrations).** The user continues in a new session to **refine this work**: start here, ask what they want changed, then measure, gate and push.
 
 Commits: `5f6d54d`, `4a69c12`, `7377e22`, `166b9cb`, `e62bc53`, plus a final commit with this entry and the phone layout fix below.
@@ -49,7 +78,7 @@ Commits: `5f6d54d`, `4a69c12`, `7377e22`, `166b9cb`, `e62bc53`, plus a final com
 *Not recorded by any earlier entry.* Commits `864c799`, `a83d525`, `9a4445d`, `bfde5d9`, `40544df`, `b67a429` and `8b73226` came from sessions that wrote no handoff. From their messages only (not reviewed here), they added:
 - shareable Analyze links;
 - the original Atk/Def stat floor and a CP column on Around your roll;
-- the Diagnostics GL team-search view;
+- the Diagnostics GL team-search view (the whole Diagnostics screen was removed in the twenty-first session);
 - GBL team search v4 (`research/gbl-teams/`);
 - "What your floor buys" (`FloorThresholds.tsx`), with your roll marked on every row.
 

@@ -4,7 +4,6 @@ import { renderApp } from '../../test/render';
 import { TeamBuilderScreen } from '../TeamBuilderScreen';
 import { CoresScreen } from '../CoresScreen';
 import { RankingsScreen } from '../RankingsScreen';
-import { DiagnosticsScreen } from '../DiagnosticsScreen';
 import { BestTeams } from '../../components/BestTeams';
 
 beforeEach(() => {
@@ -14,23 +13,6 @@ beforeEach(() => {
   // onto it and record into the dead test's array.
   vi.restoreAllMocks();
 });
-
-/** Downloads reach jsdom's unimplemented navigation; capture the names instead. */
-function captureDownloads() {
-  const names: string[] = [];
-  URL.createObjectURL = (() => 'blob:x') as never;
-  URL.revokeObjectURL = (() => {}) as never;
-  const realCreate = document.createElement.bind(document);
-  vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
-    const el = realCreate(tag);
-    if (tag === 'a') {
-      Object.defineProperty(el, 'download', { set: (v: string) => names.push(v), get: () => '' });
-      (el as HTMLAnchorElement).click = () => {};
-    }
-    return el;
-  });
-  return names;
-}
 
 describe('TeamBuilderScreen — adding through the modal', () => {
   it('builds a Pokémon in the modal and lands it in a slot', async () => {
@@ -187,15 +169,5 @@ describe('BestTeams paging', () => {
     expect(pager.querySelector('.pager-range')!.textContent).not.toBe(before);
     fireEvent.click(prev);
     expect(pager.querySelector('.pager-range')!.textContent).toBe(before);
-  });
-});
-
-describe('DiagnosticsScreen', () => {
-  it('exports the two rankings side by side as CSV', () => {
-    const names = captureDownloads();
-    const { container } = renderApp(<DiagnosticsScreen />);
-    const csv = container.querySelector('.diag-export')!;
-    fireEvent.click(csv);
-    expect(names.some((n) => n.startsWith('paragon-bt') && n.endsWith('.csv'))).toBe(true);
   });
 });

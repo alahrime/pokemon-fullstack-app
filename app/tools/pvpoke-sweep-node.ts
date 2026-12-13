@@ -1,28 +1,35 @@
 /**
- * Re-records data-src/pvpoke-sweep-1500.json in node, for when pvpoke.com is out of reach.
+ * Re-record data-src/pvpoke-sweep-1500.json on the vendored PvPoke engine.
  *
- * It is tools/pvpoke-sweep.js's loop run on the vendored engine (app/vendor/pvpoke) and the app's trimmed
- * gamemaster, through the same loader the app uses. That is PvPoke's own code on PvPoke's own data, so it records
- * what the site would — provided vendor/pvpoke is a fresh, unmodified copy of upstream (see its README). Refresh
- * the vendored engine first, or this records the old engine's results against new data.
+ * The Node counterpart of pvpoke-sweep.js (which runs in a pvpoke.com page):
+ * the same loop over the top 50 of data-src/rankings-1500.json, every pair at
+ * 0, 1 and 2 shields, PvPoke's default IVs and levels and its recommended
+ * movesets, but driven through app/vendor/pvpoke and the trimmed gamemaster
+ * the app ships - exactly what `npm run parity` scores as option A. Run it
+ * after refreshing either:
  *
- *   cd app && ./node_modules/.bin/esbuild tools/pvpoke-sweep-node.ts --bundle --platform=node --format=esm \
- *     --outfile=node_modules/.cache/sweep.mjs --log-level=warning && node node_modules/.cache/sweep.mjs
+ *   cd app && ./node_modules/.bin/esbuild tools/pvpoke-sweep-node.ts --bundle \
+ *     --platform=node --format=esm --outfile=node_modules/.cache/sweep.mjs \
+ *     --log-level=warning && node node_modules/.cache/sweep.mjs
+ *
+ * Writes the fixture in place, checksum included; `npm run parity` verifies it.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PVPOKE_FILES, loadPvPoke } from '../src/lib/pvpoke';
 
 const root = resolve(process.cwd(), '..');
+const read = (p: string) => readFileSync(resolve(root, p), 'utf8');
+
 const pvpoke = loadPvPoke(
-  Object.fromEntries(PVPOKE_FILES.map((f) => [f, readFileSync(resolve(root, 'app/vendor/pvpoke', f + '.js'), 'utf8')])) as never,
-  JSON.parse(readFileSync(resolve(root, 'app/src/data/pvpoke-gamemaster.json'), 'utf8')),
+  Object.fromEntries(PVPOKE_FILES.map((f) => [f, read(`app/vendor/pvpoke/${f}.js`)])) as never,
+  JSON.parse(read('app/src/data/pvpoke-gamemaster.json')),
 );
-const rankings = JSON.parse(readFileSync(resolve(root, 'data-src/rankings-1500.json'), 'utf8')) as { speciesId: string; moveset: string[] }[];
-const TOP = rankings.slice(0, 50).map((r) => [r.speciesId, ...r.moveset]);
+const rankings = JSON.parse(read('data-src/rankings-1500.json')) as { speciesId: string; moveset: string[] }[];
+const TOP = rankings.slice(0, 50).map((r) => [r.speciesId, ...r.moveset.slice(0, 3)]);
 
 const ivs: Record<string, number[]> = {};
-const run = (sh: number) => {
+const rs = [0, 1, 2].map((sh) => {
   const out: string[] = [];
   for (let i = 0; i < TOP.length; i++)
     for (let j = i + 1; j < TOP.length; j++) {
@@ -46,19 +53,28 @@ const run = (sh: number) => {
       out.push(`${A.hp} ${B.hp}`);
     }
   return out;
-};
-const rs = [0, 1, 2].map(run);
+});
 let ck = 0, k = 0;
-for (const r of rs) for (const x of r) { const [a, b] = x.split(' ').map(Number); k++; ck = (ck + k * (a * 1000 + b)) % 1000000007; }
+for (const r of rs) for (const x of r) {
+  const [a, b] = x.split(' ').map(Number);
+  ck = (ck + ++k * (a * 1000 + b)) % 1000000007;
+}
 
-const file = resolve(root, 'data-src/pvpoke-sweep-1500.json');
-const prev = JSON.parse(readFileSync(file, 'utf8')) as { _readme: string[] };
-const _readme = [
-  "PvPoke's own battle engine (app/vendor/pvpoke, the commit its README pins) on the app's trimmed gamemaster,",
-  'recorded with app/tools/pvpoke-sweep-node.ts (or on pvpoke.com with app/tools/pvpoke-sweep.js when the vendored',
-  "copy is current), over the top 50 of rankings-1500.json: every pair at 0, 1 and 2 shields, PvPoke's",
-  ...prev._readme.slice(prev._readme.findIndex((l) => l.startsWith('default IVs'))),
-];
-const out = { _readme, generated: new Date().toISOString().slice(0, 10), league: 1500, top: TOP, ivs, ck, r: rs.map((r) => r.join(',')) };
-writeFileSync(file, JSON.stringify(out));
-console.log(`wrote ${file}: ${TOP.length} species, ${k} battles, ck ${ck}`);
+const commit = /at commit `([0-9a-f]+)`/.exec(read('app/vendor/pvpoke/README.md'))?.[1] ?? '?';
+const fixture = {
+  _readme: [
+    `PvPoke's own battle engine (app/vendor/pvpoke at ${commit}), run with app/tools/pvpoke-sweep-node.ts,`,
+    "over the top 50 of rankings-1500.json: every pair at 0, 1 and 2 shields, PvPoke's",
+    'default IVs and levels, recommended movesets, optimised move timing (its default).',
+    "r[shields] lists 'hpA hpB' per pair in loop order (i < j). ck is the checksum of r.",
+    'Scored by: cd app && npm run parity. Regenerate when data-src or the vendored engine is refreshed.',
+  ],
+  generated: new Date().toISOString().slice(0, 10),
+  league: 1500,
+  top: TOP,
+  ivs,
+  ck,
+  r: rs.map((r) => r.join(',')),
+};
+writeFileSync(resolve(root, 'data-src/pvpoke-sweep-1500.json'), JSON.stringify(fixture));
+console.log(`pvpoke-sweep-1500.json  ${TOP.length} species, ${k} battles, ck ${ck}`);

@@ -228,7 +228,8 @@ describe('saved teams', () => {
     G.listMySets.mockResolvedValue(lastSet(['medicham', 'azumarill_shadow', 'registeel']));
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Add battle/ }));
-    expect(screen.getByRole('button', { name: '＋ Save team' })).toBeTruthy();
+    // The last set's team arrives from an async fetch; a synchronous query lost that race on a loaded CI runner.
+    expect(await screen.findByRole('button', { name: '＋ Save team' })).toBeTruthy();
   });
 
   it('shows only the saved teams the current cup allows', async () => {
@@ -240,7 +241,7 @@ describe('saved teams', () => {
     G.listGblTeams.mockResolvedValue([{ id: 't1', team: fits }, { id: 't2', team: ok }]);
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Add battle/ }));
-    const saved = within(screen.getByRole('group', { name: 'Saved teams' }));
+    const saved = within(await screen.findByRole('group', { name: 'Saved teams' }));
     expect(saved.getAllByRole('button', { name: /^Use / }).map((b) => b.getAttribute('aria-label'))).toEqual([`Use ${ok.map(displayName).join(', ')}`]);
   });
 

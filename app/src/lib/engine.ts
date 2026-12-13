@@ -2147,6 +2147,12 @@ export function battle(
 
     const best = bestCharged(acm), fastest = acm[0];
     const bestCycle = best.dmg + fastDmg * Math.ceil(best.c.energy / m.fast.energyGain);
+    // PvPoke: when the best move needs more than one throw to KO, a ready self-buffing move that is not
+    // much weaker or dearer goes first, so the buff lands before the hits that follow.
+    if (acm.length > 1 && !selfBuffing(best.c) && x.hpDef / best.dmg > 1 && x.hpDef / bestCycle > 0.8) {
+      const buff = acm.find((r) => r !== best && selfBuffing(r.c) && r.c.energy <= e);
+      if (buff && buff.dpe / best.dpe > 0.6 && buff.c.energy - best.c.energy <= 10) return buff.c;
+    }
     const minCycle = selfDebuffing(best.c) && best.c.energy > fastest.c.energy && best.dpe / fastest.dpe < 2 ? 1.1 : 2;
     if (x.hpDef / bestCycle > minCycle) {
       // The KO is cycles away: build to the best move.

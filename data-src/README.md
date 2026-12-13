@@ -21,17 +21,19 @@ curl -o overrides-1500.json $B/overrides/all/1500.json \
 cd ../app && npm run data && npm run verify
 ```
 
-Then re-record the parity fixture, `pvpoke-sweep-1500.json`, against the new data. It is PvPoke's engine on PvPoke's
-data, so the vendored copy (`app/vendor/pvpoke`) can record it without pvpoke.com:
+`pvpoke-sweep-1500.json` is PvPoke's own engine's results, so re-record it
+whenever the rankings or the vendored engine (`app/vendor/pvpoke`) change:
 
 ```bash
-cd app && ./node_modules/.bin/esbuild tools/pvpoke-sweep-node.ts --bundle --platform=node --format=esm \
-  --outfile=node_modules/.cache/sweep.mjs --log-level=warning && node node_modules/.cache/sweep.mjs && npm run parity
+cd app && ./node_modules/.bin/esbuild tools/pvpoke-sweep-node.ts --bundle \
+  --platform=node --format=esm --outfile=node_modules/.cache/sweep.mjs \
+  --log-level=warning && node node_modules/.cache/sweep.mjs && npm run parity
 ```
 
-It records the vendored engine's commit, not upstream's latest. Refreshing `app/vendor/pvpoke` is its own change:
-a newer PvPoke can decide differently (its self-buff preference cost our engine ~3 points of exact parity), and
-the gap that opens is an engine port, not a data fix.
+It replays the top 50 of `rankings-1500.json` on the vendored engine and the
+trimmed gamemaster the app ships. If our engine (`lib/engine.ts`) then falls
+below its floors in `scripts/pvpoke-parity.ts`, port the upstream rule change;
+the floors are never lowered.
 
 The limited cups are their own refresh. `npm run cups` reads the live gamemaster's format dropdown and writes each
 cup's PvPoke ranking ids (`rankings/<cup>/overall/rankings-<cp>.json`) to `app/src/data/cup-pools.json`; that list

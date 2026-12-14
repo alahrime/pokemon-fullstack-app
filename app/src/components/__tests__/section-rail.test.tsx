@@ -13,7 +13,8 @@ describe('SectionRail', () => {
     expect(tabs.map((t) => t.textContent)).toEqual(
       expect.arrayContaining([expect.stringMatching(/Report/), expect.stringMatching(/Rankings/)]),
     );
-    expect(tabs).toHaveLength(4);
+    expect(tabs).toHaveLength(analyze.screens.length);
+    expect(tabs).toHaveLength(5);
     expect(container.querySelector('[aria-current="page"]')?.textContent).toMatch(/Rankings/);
   });
   it('gives every section\'s rail distinct hues', () => {

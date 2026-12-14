@@ -80,6 +80,15 @@ export const SCREEN_DEFS: ScreenDef[] = [
     blurb: 'Every fast and charge move, with the figures that rank them.',
   },
   {
+    id: 'cpiv',
+    label: 'CP → IV',
+    kicker: 'Reverse appraisal',
+    glyph: '⇄',
+    // Steel: the last type colour no screen carried (screens.test.ts guards distinct hues).
+    hue: 'var(--type-steel)',
+    blurb: 'The IVs behind a Pokémon, from its starting CP and HP and the CP it reached at full power-up.',
+  },
+  {
     id: 'formats',
     label: 'Formats',
     kicker: 'Rulesets',
@@ -206,7 +215,7 @@ export const SECTIONS: SectionDef[] = [
     glyph: '◈',
     hue: 'var(--type-dragon)',
     blurb: 'Read a Pokémon, a matchup or a whole league.',
-    screens: ['report', 'battle', 'moves', 'rankings'],
+    screens: ['report', 'battle', 'moves', 'rankings', 'cpiv'],
   },
   {
     id: 'teams',

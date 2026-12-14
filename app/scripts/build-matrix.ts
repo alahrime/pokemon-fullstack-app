@@ -107,8 +107,12 @@ const SRC = resolve(process.cwd(), '..', 'data-src');
  *      and Pressure are gone; Return is taught where PvPoke teaches it.
  *  17  the rating's energy-debt penalty removed (single matchups and teams),
  *      the last term in it PvPoke's rating does not have.
+ *  18  PvPoke's self-buff charged-move rule (vendored PvPoke 1f32c43c31): when
+ *      the best move needs more than one throw to KO, a ready self-buffing move
+ *      that is not much weaker (dpe ratio > 0.6) or dearer (at most 10 more
+ *      energy) is thrown first. Parity exact end HP 92.3% -> 93.9%.
  */
-const ENGINE_REV = 17;
+const ENGINE_REV = 18;
 
 /**
  * Loadouts considered per species.

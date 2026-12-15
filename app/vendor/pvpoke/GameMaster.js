@@ -564,6 +564,10 @@ var GameMaster = (function () {
 				case "mimikyu":
 					defaultIVs["cp1500"] = [25, 4, 14, 15];
 					break;
+
+				case "minior_meteor":
+					defaultIVs["cp1500"] = [44, 5, 14, 15];
+					break;
 			}
 
 			return defaultIVs;
@@ -1227,7 +1231,11 @@ var GameMaster = (function () {
 						continue;
 					}
 
-					if(pokemon.hasTag("duplicate1500") && (battle.getCP() != 1500 || (battle.getCup().name != "all" && battle.getCup().name != "retro" && battle.getCup().name != "halloween"))){
+					if(pokemon.hasTag("duplicate1500") && (battle.getCP() != 1500 || (battle.getCup().name != "all" && battle.getCup().name != "retro" ))){
+						continue;
+					}
+
+					if(pokemon.hasTag("duplicateeuic") && battle.getCup().name != "euic2027"){
 						continue;
 					}
 

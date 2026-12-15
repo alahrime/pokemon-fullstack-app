@@ -323,7 +323,10 @@ const SHOWCASE_ONLY = new Set(['shedinja']);
 // And species a cup ranks before PvPoke marks them released (Hisuian Goodra in Battle Frontier Master): the cup's
 // population is its ranking (`npm run cups`), so a ranked entry is one somebody can bring.
 const CUP_RANKED = new Set(JSON.parse(fs.readFileSync(path.resolve(HERE, '../src/data/cup-pools.json'), 'utf8')).flatMap((c) => c.ids));
-const released = pokemon.filter((p) => (p.released || SHOWCASE_ONLY.has(p.speciesId) || CUP_RANKED.has(p.speciesId)) && !/^pikachu_/.test(p.speciesId));
+// PvPoke's `duplicate`-tagged entries (Swalot as `swalotm`) are copies of a species it keeps for one cup's rules;
+// the species itself is already on the roster, so shipping the copy would list it twice.
+const isDuplicate = (p) => (p.tags ?? []).includes('duplicate');
+const released = pokemon.filter((p) => (p.released || SHOWCASE_ONLY.has(p.speciesId) || CUP_RANKED.has(p.speciesId)) && !/^pikachu_/.test(p.speciesId) && !isDuplicate(p));
 const shadowIds = new Set(released.filter((p) => (p.tags ?? []).includes('shadow')).map((p) => p.speciesId));
 const bases = released.filter((p) => !(p.tags ?? []).includes('shadow'));
 

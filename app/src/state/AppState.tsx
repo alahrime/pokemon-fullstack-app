@@ -5,7 +5,7 @@ import { defaultSpreadFor, isMega, type BaitMode, type Stages } from '../lib/eng
 import type { Match } from '../lib/matches';
 import { hashForView, isAuthCallback, playerIdFromHash, reportFromHash, reportQuery, screenFromHash, tournamentIdFromHash, type ReportView } from '../lib/route';
 
-export type Screen = 'landing' | 'report' | 'battle' | 'rankings' | 'gbl' | 'show6' | 'cores' | 'diagnostics' | 'moves' | 'formats' | 'matchmaking' | 'match' | 'friends' | 'chat' | 'tournaments' | 'records' | 'player' | 'tracker' | 'account';
+export type Screen = 'landing' | 'report' | 'battle' | 'rankings' | 'gbl' | 'show6' | 'cores' | 'moves' | 'formats' | 'matchmaking' | 'match' | 'friends' | 'chat' | 'tournaments' | 'records' | 'player' | 'tracker' | 'account';
 export type Viz = 'heat' | 'ruler' | 'table' | 'flip';
 export type ColorBy = 'rank' | 'break' | 'bulk';
 

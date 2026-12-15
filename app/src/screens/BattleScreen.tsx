@@ -1,4 +1,5 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazyChunk } from '../lib/lazyChunk';
 import type { CSSProperties } from 'react';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { BattleModeTabs } from '../components/BattleModeTabs';
@@ -20,8 +21,8 @@ import type { BattleMon, ChargeMove, FastMove, IV, LeagueId } from '../lib/types
 import { Sprite } from '../components/Sprite';
 import { SpeciesSearch } from '../components/SpeciesSearch';
 import { IVAdjuster } from '../components/IVAdjuster';
-import { BattleTimeline, frameAt, type Frame } from '../components/BattleTimeline';
-import { HudLabel } from '../components/Hud';
+import { BattleTimeline, frameAt, landsAt, lastStep, type Frame } from '../components/BattleTimeline';
+import { HudLabel, LoadingPanel } from '../components/Hud';
 import { TypeBadge } from '../components/TypeBadge';
 import { isPokemonType } from '../lib/pokemonTypes';
 
@@ -516,14 +517,14 @@ const monFor = (ref: string, league: LeagueId, entry: Parameters<typeof mkBattle
   return mkBattleMon(entry, fast, charges, species.types);
 };
 
-const MatrixBattle = lazy(() => import('./MatrixBattle').then((m) => ({ default: m.MatrixBattle })));
+const MatrixBattle = lazyChunk(() => import('./MatrixBattle').then((m) => ({ default: m.MatrixBattle })));
 
 /** One head-to-head, or the Matrix: the mode is app state, so leaving the screen and coming back keeps it. */
 export function BattleScreen() {
   const { state } = useAppState();
   if (state.battleMode === 'matrix') {
     return (
-      <Suspense fallback={<p className="text-faint">Loading the matrix…</p>}>
+      <Suspense fallback={<LoadingPanel label="Loading the matrix" className="lazy-fallback" />}>
         <MatrixBattle />
       </Suspense>
     );
@@ -565,9 +566,9 @@ function SingleBattle() {
   const current = matrix[shieldsA][shieldsB];
   const winCount = matrix.flat().filter((r) => r.win && !isTie(r)).length;
   const tieCount = matrix.flat().filter(isTie).length;
-  const total = current.log.length ? current.log[current.log.length - 1].turn : 0;
+  const total = lastStep(current.log);
 
-  // The turn on show. A pin belongs to the fight it was set on, so any change
+  // The step on show — turns elapsed, 0 before anything is thrown. A pin belongs to the fight it was set on, so any change
   // that re-simulates drops it back to the end — the outcome — without an
   // effect to reset it. A preview (hovering the timeline) overrides the pin.
   const [pin, setPin] = useState<{ log: unknown; turn: number } | null>(null);
@@ -839,7 +840,7 @@ function SingleBattle() {
                   const actorName = e.actor === 'A' ? nameA : nameB;
                   return (
                     <tr key={i}>
-                      <td className="text-muted">{(e.turn * 0.5).toFixed(1)}s</td>
+                      <td className="text-muted">{(landsAt(e) * 0.5).toFixed(1)}s</td>
                       <td className="font-(family-name:--font-head) font-extrabold">{actorName}</td>
                       <td>{e.moveName}</td>
                       <td>

@@ -1,7 +1,15 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { fireEvent, waitFor, within } from '@testing-library/react';
 import { renderApp } from '../../test/render';
 import { BattleScreen } from '../BattleScreen';
+
+// The opening matchup is a seeded draw from the Great pool, so it moves whenever the pool does (the PvPoke refresh that
+// released Pyukumuku turned Marowak/Azumarill into Toxapex/Araquanid). Tests below read its roll's rank and its
+// turn-0 HP, so the pair is pinned here rather than left to whichever species the seed lands on.
+vi.mock('../../lib/data', async (orig) => {
+  const real = await orig<typeof import('../../lib/data')>();
+  return { ...real, randomMatchup: (lg: Parameters<typeof real.randomMatchup>[0]) => (lg === 'great' ? ['marowak', 'azumarill'] : real.randomMatchup(lg)) };
+});
 
 beforeEach(() => localStorage.clear());
 
@@ -357,6 +365,38 @@ describe('BattleScreen — the console and its timeline', () => {
     expect([...container.querySelectorAll('.bt-status-energy')].map((e) => e.textContent)).toEqual(['0energy', '0energy']);
     fireEvent.keyDown(tl, { key: 'End' });
     expect(hpText(container)).toEqual(end);
+  });
+
+  it('holds turn 0 before a 1-turn fast move lands, and shows its hit one step later', async () => {
+    // A 1-turn fast move registers on the engine's turn 0, so a timeline that
+    // read "turn 0" as "everything logged at turn 0" opened on a hit already
+    // taken. Step 0 is before anything is thrown; the hit lands at step 1.
+    const { container } = renderApp(<BattleScreen />);
+    const [a, b] = sides(container);
+    await setSpecies(a, 'Toxapex');
+    await setSpecies(b, 'Araquanid');
+    const fastCol = a.querySelectorAll('.moves-col')[0];
+    fireEvent.click(fastCol.querySelector('.move-picker-btn')!);
+    const bite = [...fastCol.querySelectorAll('.move-picker-row')]
+      .find((r) => r.querySelector('.move-picker-name')!.textContent === 'Bite')!;
+    fireEvent.click(bite);
+    await waitFor(() => expect(fastCol.textContent).toMatch(/Bite/));
+
+    const tl = container.querySelector('.tl') as HTMLElement;
+    fireEvent.keyDown(tl, { key: 'Home' });
+    expect(tl.getAttribute('aria-valuenow')).toBe('0');
+    expect(container.querySelector('.bt-clock')!.textContent).toMatch(/^0\.0s/);
+    const full = hpText(container);
+    expect(full.every((t) => { const [x, y] = t!.split(' / '); return x === y; })).toBe(true);
+    expect([...container.querySelectorAll('.bt-status-energy')].map((e) => e.textContent)).toEqual(['0energy', '0energy']);
+
+    // One step on: Bite has landed after its single 500ms turn.
+    fireEvent.keyDown(tl, { key: 'ArrowRight' });
+    expect(container.querySelector('.bt-clock')!.textContent).toMatch(/^0\.5s/);
+    const [hpA, hpB] = hpText(container);
+    expect(hpA).toBe(full[0]);
+    const [nowB, maxB] = hpB!.split(' / ').map(Number);
+    expect(nowB).toBeLessThan(maxB);
   });
 
   it('starts a side below full HP from Options, and names the setting on the closed fold', () => {

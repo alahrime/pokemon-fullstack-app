@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  DEFAULT_TIER, ENGINE_REV, TIERS, btComparison, btCyclicByTier, btFitFor,
+  DEFAULT_TIER, ENGINE_REV, TIERS, btFitFor,
   fieldPool, overallOf, rankingsFor, teamPool,
 } from '../rankings';
 import {
@@ -38,7 +38,7 @@ describe('rankings artefact', () => {
 });
 
 describe('Bradley-Terry artefact', () => {
-  it('carries every field the Diagnostics screen reads', () => {
+  it('carries every field of the fit summary', () => {
     for (const lg of LEAGUES) {
       const fit = btFitFor(lg, DEFAULT_TIER(lg))!;
       expect(fit).toBeDefined();
@@ -60,20 +60,6 @@ describe('Bradley-Terry artefact', () => {
       expect(f.cyclicPct).toBeGreaterThanOrEqual(0);
       expect(f.cyclicPct).toBeLessThanOrEqual(100);
     }
-  });
-  it('compares the two rankings over the same population', () => {
-    const { rows, rho } = btComparison('great', DEFAULT_TIER('great'));
-    expect(rows.length).toBeGreaterThan(50);
-    expect(rho).toBeGreaterThan(-1);
-    expect(rho).toBeLessThanOrEqual(1);
-    // Both ranks are dense 1..n over the same rows.
-    expect(new Set(rows.map((r) => r.compositeRank)).size).toBe(rows.length);
-    expect(new Set(rows.map((r) => r.btRank)).size).toBe(rows.length);
-  });
-  it('reports cyclic share for every tier', () => {
-    const byTier = btCyclicByTier('great');
-    expect(byTier.length).toBe(TIERS('great').length);
-    expect(byTier.every((t) => t.n > 0)).toBe(true);
   });
 });
 

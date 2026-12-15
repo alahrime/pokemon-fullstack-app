@@ -228,7 +228,8 @@ describe('saved teams', () => {
     G.listMySets.mockResolvedValue(lastSet(['medicham', 'azumarill_shadow', 'registeel']));
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Add battle/ }));
-    expect(screen.getByRole('button', { name: '＋ Save team' })).toBeTruthy();
+    // The last set's team arrives from an async fetch; a synchronous query lost that race on a loaded CI runner.
+    expect(await screen.findByRole('button', { name: '＋ Save team' })).toBeTruthy();
   });
 
   it('shows only the saved teams the current cup allows', async () => {
@@ -240,7 +241,7 @@ describe('saved teams', () => {
     G.listGblTeams.mockResolvedValue([{ id: 't1', team: fits }, { id: 't2', team: ok }]);
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Add battle/ }));
-    const saved = within(screen.getByRole('group', { name: 'Saved teams' }));
+    const saved = within(await screen.findByRole('group', { name: 'Saved teams' }));
     expect(saved.getAllByRole('button', { name: /^Use / }).map((b) => b.getAttribute('aria-label'))).toEqual([`Use ${ok.map(displayName).join(', ')}`]);
   });
 
@@ -256,7 +257,8 @@ describe('saved teams', () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Add battle/ }));
     const yours = within(screen.getByRole('group', { name: 'Your team' }));
-    fireEvent.click(yours.getByRole('button', { name: /^Use Medicham/ }));
+    // The saved teams arrive from an async fetch: under a loaded full-suite run a synchronous query beat them.
+    fireEvent.click(await yours.findByRole('button', { name: /^Use Medicham/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Win' }));
     await waitFor(() => expect(G.startSet).toHaveBeenCalledWith(expect.objectContaining({ team: ['medicham', 'azumarill', 'registeel'] })));
   });

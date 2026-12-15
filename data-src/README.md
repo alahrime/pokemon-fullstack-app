@@ -21,6 +21,20 @@ curl -o overrides-1500.json $B/overrides/all/1500.json \
 cd ../app && npm run data && npm run verify
 ```
 
+`pvpoke-sweep-1500.json` is PvPoke's own engine's results, so re-record it
+whenever the rankings or the vendored engine (`app/vendor/pvpoke`) change:
+
+```bash
+cd app && ./node_modules/.bin/esbuild tools/pvpoke-sweep-node.ts --bundle \
+  --platform=node --format=esm --outfile=node_modules/.cache/sweep.mjs \
+  --log-level=warning && node node_modules/.cache/sweep.mjs && npm run parity
+```
+
+It replays the top 50 of `rankings-1500.json` on the vendored engine and the
+trimmed gamemaster the app ships. If our engine (`lib/engine.ts`) then falls
+below its floors in `scripts/pvpoke-parity.ts`, port the upstream rule change;
+the floors are never lowered.
+
 The limited cups are their own refresh. `npm run cups` reads the live gamemaster's format dropdown and writes each
 cup's PvPoke ranking ids (`rankings/<cup>/overall/rankings-<cp>.json`) to `app/src/data/cup-pools.json`; that list
 is the cup's whole population and its order is the dropdown's. A cup PvPoke lists without a published ranking

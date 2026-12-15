@@ -17,11 +17,20 @@ import { FRIEND_CODE_HINT, myFriendCode, normalizeFriendCode, saveFriendCode } f
  * account becomes something other people can see. Signing back in to an
  * account that already exists asks nothing: that account answered once, when
  * it was made, and re-asking a returning trainer their date of birth every
- * time is friction with nothing behind it. A first-time Discord sign-in lands
- * on the complete-your-profile form, so it is asked there, before any profile
- * exists; an answer under {@link MINIMUM_AGE} signs that session straight back
- * out without writing one. It is asked as a neutral date of birth rather than
- * "are you 13?", which only ever collects the answer it telegraphs.
+ * time is friction with nothing behind it. It is asked as a neutral date of
+ * birth rather than "are you 13?", which only ever collects the answer it
+ * telegraphs.
+ *
+ * **Except in front of the provider button, where it is asked every time.**
+ * Before the redirect nothing can tell a Discord sign-in from a Discord
+ * signup, and the redirect itself creates the account: Supabase writes a
+ * confirmed `auth.users` row holding Discord's email, name and avatar the
+ * moment it returns, and signing out afterwards removes none of it. So an
+ * under-{@link MINIMUM_AGE} has to be stopped before Discord is reached, not
+ * after. It is not remembered as passed: a device one person cleared would
+ * wave the next one through. The answer rides the redirect in
+ * `sessionStorage` only to prefill the complete-your-profile form, which asks
+ * again and is the one that records it.
  *
  * **A signed-in account with no profile is an ordinary state, not an error.**
  * Two paths reach it: a display_name taken between signup and confirmation (the
@@ -64,6 +73,13 @@ const OAUTH_LABEL = 'Discord';
  */
 const BIRTH_DATE_KEY = 'paragon.birth-date';
 
+/**
+ * The date given in front of the provider button, carried across the redirect
+ * to prefill the complete-your-profile form. Tab-scoped and cleared once that
+ * form is done with it.
+ */
+const PROVIDER_DATE_KEY = 'paragon.provider-birth-date';
+
 const SESSION_LAPSED =
   "Your sign-in couldn't be confirmed. Check your connection and try again; if it keeps happening, sign out and back in.";
 
@@ -78,6 +94,24 @@ function storedBirthDate(): string | null {
     return raw && isRealDate(raw) ? raw : null;
   } catch {
     return null;
+  }
+}
+
+function providerDate(): string | null {
+  try {
+    const raw = window.sessionStorage.getItem(PROVIDER_DATE_KEY);
+    return raw && isRealDate(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function setProviderDate(value: string | null) {
+  try {
+    if (value) window.sessionStorage.setItem(PROVIDER_DATE_KEY, value);
+    else window.sessionStorage.removeItem(PROVIDER_DATE_KEY);
+  } catch {
+    // Without storage the profile form simply starts empty.
   }
 }
 
@@ -148,7 +182,10 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
     const stored = storedBirthDate();
     return stored !== null && !isOldEnough(stored, now);
   });
-  const [dateDraft, setDateDraft] = useState(() => storedBirthDate() ?? '');
+  const [dateDraft, setDateDraft] = useState(() => storedBirthDate() ?? providerDate() ?? '');
+  /** The date-of-birth step in front of the provider button: closed, or open. */
+  const [askingProvider, setAskingProvider] = useState(false);
+  const [providerDraft, setProviderDraft] = useState('');
   /**
    * Opens on sign-in: most visits to this screen are a returning trainer, and
    * the age question lives only on the create-account tab, so the common path
@@ -251,22 +288,24 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
    * record when it clears the minimum, or null after saying why not — a typo
    * and a refusal are different messages, and only a refusal is remembered.
    */
-  function checkAge(): string | null {
-    if (!isRealDate(dateDraft)) {
+  function checkAge(value: string = dateDraft): string | null {
+    if (!isRealDate(value)) {
       setMessage(DATE_TYPO);
       return null;
     }
-    if (!isOldEnough(dateDraft, now)) {
-      rememberBirthDate(dateDraft);
+    if (!isOldEnough(value, now)) {
+      rememberBirthDate(value);
+      setProviderDate(null);
       setMessage('');
       setRefused(true);
       return null;
     }
-    return dateDraft;
+    return value;
   }
 
   async function register(e: FormEvent) {
     e.preventDefault();
+    setAskingProvider(false);
     if (!displayName.trim()) return setMessage('Choose a display name.');
     if (!goUsername.trim()) return setMessage('Enter your Pokémon GO trainer name.');
     const birthDate = checkAge();
@@ -312,6 +351,7 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
 
   async function signIn(e: FormEvent) {
     e.preventDefault();
+    setAskingProvider(false);
     if (!email.trim()) return setMessage('Enter your email address.');
     if (!password) return setMessage('Enter your password.');
     setBusy(true);
@@ -321,7 +361,12 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
     if (error) setMessage(error.message);
   }
 
-  async function continueWithProvider() {
+  /** The provider button only opens the age step; this is what leaves for Discord. */
+  async function continueWithProvider(e: FormEvent) {
+    e.preventDefault();
+    const birthDate = checkAge(providerDraft);
+    if (!birthDate) return;
+    setProviderDate(birthDate);
     setMessage('');
     const { error } = await supabase.auth.signInWithOAuth({
       provider: OAUTH_PROVIDER,
@@ -339,6 +384,8 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
     if (!isOldEnough(dateDraft, now)) {
       // No profile is written, and the session a provider signup opened is
       // closed rather than left signed in to an account it cannot finish.
+      // The age step in front of the button should already have stopped this;
+      // this is the backstop for a session that arrived some other way.
       checkAge();
       await signOut();
       return;
@@ -366,6 +413,7 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
       tos_accepted_at: new Date().toISOString(),
     });
     setBusy(false);
+    if (!error) setProviderDate(null);
     if (error) {
       // 23505 is a unique violation, and display_name is the only unique column
       // anyone can collide with here. 42501 is the policy refusing a request
@@ -416,6 +464,7 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
 
   function switchMode(next: 'register' | 'signin') {
     setMode(next);
+    setAskingProvider(false);
     setMessage('');
   }
 
@@ -722,7 +771,7 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
               </Field>
               {friendCodeField(6)}
               {termsBox}
-              {alert}
+              {askingProvider ? null : alert}
               <button type="submit" className="btn btn-primary acct-submit" disabled={busy}>
                 Create account
               </button>
@@ -750,17 +799,61 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
                 onChange={(e) => setPassword(e.target.value)}
               />
             </Field>
-            {alert}
+            {askingProvider ? null : alert}
             <button type="submit" className="btn btn-primary acct-submit" disabled={busy}>
               Sign in
             </button>
           </form>
         )}
 
-        {/* A refusal is about making an account; a Discord account that already
-            exists is still welcome to sign in, so the button stays on the
-            sign-in tab. */}
-        {!(refused && mode === 'register') && (
+        {/* The provider button can create an account on its way back, so it sits
+            behind the age question on both tabs, and a refusal closes it on
+            both. An existing email account can still sign in. */}
+        {refused ? (
+          mode === 'signin' && (
+            <p className="account-note">
+              A date of birth under {MINIMUM_AGE} was given on this device, so {OAUTH_LABEL}, which can
+              create an account, is closed here. An account that uses email can still sign in above.
+            </p>
+          )
+        ) : askingProvider ? (
+          <form className="account-form account-oauth" onSubmit={continueWithProvider} key="provider">
+            <span className="acct-divider">
+              <span>{OAUTH_LABEL}</span>
+            </span>
+            <Field
+              index={1}
+              id="provider-birth-date"
+              label="Date of birth"
+              note={`${OAUTH_LABEL} can create an account on the way back, so this is asked first. Paragon/IV accounts are for people aged ${MINIMUM_AGE} and over.`}
+            >
+              <input
+                id="provider-birth-date"
+                className="input"
+                type="date"
+                value={providerDraft}
+                onChange={(e) => setProviderDraft(e.target.value)}
+              />
+            </Field>
+            {alert}
+            <div className="acct-actions">
+              <button type="submit" className="btn btn-primary acct-provider">
+                Continue to {OAUTH_LABEL}
+                <span className="acct-provider-arrow" aria-hidden="true">→</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  setAskingProvider(false);
+                  setMessage('');
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : (
           <div className="account-oauth">
             <span className="acct-divider">
               <span>or</span>
@@ -768,7 +861,10 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
             <button
               type="button"
               className="btn btn-secondary acct-provider"
-              onClick={() => void continueWithProvider()}
+              onClick={() => {
+                setMessage('');
+                setAskingProvider(true);
+              }}
             >
               Continue with {OAUTH_LABEL}
               <span className="acct-provider-arrow" aria-hidden="true">→</span>

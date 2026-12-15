@@ -39,6 +39,8 @@ const RankingsScreen = lazyChunk(() => import('./screens/RankingsScreen').then((
 const TeamBuilderScreen = lazyChunk(() => import('./screens/TeamBuilderScreen').then((m) => ({ default: m.TeamBuilderScreen })));
 const CoresScreen = lazyChunk(() => import('./screens/CoresScreen').then((m) => ({ default: m.CoresScreen })));
 const MovesScreen = lazyChunk(() => import('./screens/MovesScreen').then((m) => ({ default: m.MovesScreen })));
+// Lazy as a screen most visits never open, like SignInScreen below.
+const CpIvScreen = lazyChunk(() => import('./screens/CpIvScreen').then((m) => ({ default: m.CpIvScreen })));
 const FormatBuilderScreen = lazyChunk(() =>
   import('./screens/FormatBuilderScreen').then((m) => ({ default: m.FormatBuilderScreen })),
 );
@@ -145,6 +147,8 @@ function Screens() {
       return <LazyScreen key="cores"><CoresScreen /></LazyScreen>;
     case 'moves':
       return <LazyScreen key="moves"><MovesScreen /></LazyScreen>;
+    case 'cpiv':
+      return <LazyScreen key="cpiv"><CpIvScreen /></LazyScreen>;
     case 'formats':
       return <LazyScreen key="formats"><FormatBuilderScreen /></LazyScreen>;
     case 'matchmaking':

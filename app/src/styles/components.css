@@ -9787,3 +9787,51 @@ button.bm-val:focus-visible { outline: var(--ring-width) solid var(--focus-ring)
 @keyframes loading-spin { to { transform: rotate(360deg); } }
 @keyframes loading-pulse { 0%, 100% { opacity: 0.35; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1); } }
 @keyframes loading-scan { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+
+/* ── CP → IV ───────────────────────────────────────────────────────────────
+   Readings on the left, the rolls that fit on the right; one column on a
+   phone. The form is a two-up grid so CP and HP pairs sit side by side. */
+.cpiv {
+  display: grid;
+  grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .cpiv { grid-template-columns: minmax(0, 1fr); }
+}
+.cpiv-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-3);
+}
+.cpiv-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.cpiv-wide { grid-column: 1 / -1; }
+.cpiv-hint {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.cpiv-big {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  font-size: var(--text-md);
+}
+.cpiv-big b {
+  font-family: var(--font-heading);
+  font-size: 34px;
+  line-height: 1;
+  color: var(--type-steel);
+}
+.cpiv-table th,
+.cpiv-table td { text-align: right; white-space: nowrap; }
+.cpiv-table th:first-child,
+.cpiv-table td:first-child { text-align: left; }
+.cpiv-iv { font-weight: 700; }

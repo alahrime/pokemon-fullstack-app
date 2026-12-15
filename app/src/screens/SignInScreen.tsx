@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { supabase } from '../lib/supabase';
 import { useSession } from '../state/SessionContext';
@@ -8,16 +8,29 @@ import { clearOAuthUrlError, readOAuthUrlError } from '../lib/oauthError';
 import { FRIEND_CODE_HINT, myFriendCode, normalizeFriendCode, saveFriendCode } from '../lib/friendCode';
 
 /**
- * The account screen: an age gate, then a way in, then whatever the account is
- * still missing.
+ * The account screen: a way in, then whatever the account is still missing.
  *
  * Four things here are load-bearing and easy to mistake for ceremony.
  *
- * **The age gate is in front of both sign-in methods**, not beside them. Put it
- * after the provider button and someone signs in with Discord — creating a real
- * account — before ever being asked how old they are. It is also asked as a
- * neutral date of birth rather than "are you 13?", which only ever collects the
- * answer it telegraphs.
+ * **Age is asked only where a profile is created.** That is the email
+ * registration form and the complete-your-profile form — the two places an
+ * account becomes something other people can see. Signing back in to an
+ * account that already exists asks nothing: that account answered once, when
+ * it was made, and re-asking a returning trainer their date of birth every
+ * time is friction with nothing behind it. It is asked as a neutral date of
+ * birth rather than "are you 13?", which only ever collects the answer it
+ * telegraphs.
+ *
+ * **Except in front of the provider button, where it is asked every time.**
+ * Before the redirect nothing can tell a Discord sign-in from a Discord
+ * signup, and the redirect itself creates the account: Supabase writes a
+ * confirmed `auth.users` row holding Discord's email, name and avatar the
+ * moment it returns, and signing out afterwards removes none of it. So an
+ * under-{@link MINIMUM_AGE} has to be stopped before Discord is reached, not
+ * after. It is not remembered as passed: a device one person cleared would
+ * wave the next one through. The answer rides the redirect in
+ * `sessionStorage` only to prefill the complete-your-profile form, which asks
+ * again and is the one that records it.
  *
  * **A signed-in account with no profile is an ordinary state, not an error.**
  * Two paths reach it: a display_name taken between signup and confirmation (the
@@ -27,19 +40,15 @@ import { FRIEND_CODE_HINT, myFriendCode, normalizeFriendCode, saveFriendCode } f
  * is what makes the fix possible: the ordinary insert policy applies, so the
  * client can write its own profile once it has asked for a name that is free.
  *
- * **Terms are accepted wherever a profile is created**, which is the email
- * registration form and the complete-your-profile form — not merely in front of
- * the provider button. That is the only arrangement where the recorded
+ * **Terms are accepted wherever a profile is created**, for the same reason as
+ * the age question: that is the only arrangement where the recorded
  * `tos_accepted_at` is true for every account, including one made with Discord.
  *
- * **The friend code is asked for on both of those forms as well**, for the same
- * reason and not as a fifth optional field: a match arranged in Paragon/IV is
- * played in Pokémon GO, which can only be reached by adding somebody as a
- * friend. An account without a code can queue, accept and confirm and then
- * hand its opponent nothing, which is the shape M2a shipped in. Asking at
- * creation is what makes it true of every account made from here on; the
- * signed-in view below asks the accounts that predate this, and lets anyone
- * change a code the game has since reissued.
+ * **The friend code is asked for on both of those forms as well**, and not as
+ * an optional extra: a match arranged in Paragon/IV is played in Pokémon GO,
+ * which can only be reached by adding somebody as a friend. The signed-in view
+ * asks the accounts that predate this, and lets anyone change a code the game
+ * has since reissued.
  */
 
 /**
@@ -54,19 +63,30 @@ const OAUTH_PROVIDER = 'discord';
 const OAUTH_LABEL = 'Discord';
 
 /**
- * The gate's answer, remembered per device.
+ * A refused date of birth, remembered per device.
  *
- * Not a convenience: the provider button navigates away to Discord and back, so
- * an answer held only in component state is gone by the time the session
- * exists — and the birth date is needed then, to write the profile.
+ * Only a refusal is worth keeping: it is what stops the register form simply
+ * being retried with a different year. An accepted date is written to the
+ * profile and has no reason to linger in the browser. Older builds stored
+ * every answer here, so an accepted one found under this key is used only to
+ * prefill the field.
  */
 const BIRTH_DATE_KEY = 'paragon.birth-date';
 
-/** The placeholder terms. A real document at a real URL, from the first signup. */
+/**
+ * The date given in front of the provider button, carried across the redirect
+ * to prefill the complete-your-profile form. Tab-scoped and cleared once that
+ * form is done with it.
+ */
+const PROVIDER_DATE_KEY = 'paragon.provider-birth-date';
+
 const SESSION_LAPSED =
   "Your sign-in couldn't be confirmed. Check your connection and try again; if it keeps happening, sign out and back in.";
 
-export const TERMS_URL =`${import.meta.env.BASE_URL}terms.html`;
+/** The placeholder terms. A real document at a real URL, from the first signup. */
+export const TERMS_URL = `${import.meta.env.BASE_URL}terms.html`;
+
+const DATE_TYPO = 'Enter your date of birth as year, month and day.';
 
 function storedBirthDate(): string | null {
   try {
@@ -74,6 +94,32 @@ function storedBirthDate(): string | null {
     return raw && isRealDate(raw) ? raw : null;
   } catch {
     return null;
+  }
+}
+
+function providerDate(): string | null {
+  try {
+    const raw = window.sessionStorage.getItem(PROVIDER_DATE_KEY);
+    return raw && isRealDate(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function setProviderDate(value: string | null) {
+  try {
+    if (value) window.sessionStorage.setItem(PROVIDER_DATE_KEY, value);
+    else window.sessionStorage.removeItem(PROVIDER_DATE_KEY);
+  } catch {
+    // Without storage the profile form simply starts empty.
+  }
+}
+
+function rememberBirthDate(value: string) {
+  try {
+    window.localStorage.setItem(BIRTH_DATE_KEY, value);
+  } catch {
+    // A browser refusing storage only means the refusal is not remembered.
   }
 }
 
@@ -85,13 +131,67 @@ interface Profile {
 /** What the profile fetch knows: not yet asked, absent, or here. */
 type ProfileState = 'unknown' | 'missing' | Profile;
 
+/**
+ * One labelled control in the console: an index tick, a mono label, the
+ * input, and an optional note under it. The index is decoration — it is
+ * hidden from assistive tech so the accessible name stays the plain label.
+ */
+function Field({
+  index,
+  id,
+  label,
+  note,
+  children,
+}: {
+  index: number;
+  id: string;
+  label: string;
+  note?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="acct-field">
+      <label className="acct-label" htmlFor={id}>
+        <span className="acct-index" aria-hidden="true">
+          {String(index).padStart(2, '0')}
+        </span>
+        {label}
+      </label>
+      {children}
+      {note ? <p className="account-note acct-field-note">{note}</p> : null}
+    </div>
+  );
+}
+
+/** The status lamp in the console header: what this screen knows about you. */
+type Link = 'offline' | 'pending' | 'online' | 'locked';
+
+const LINK_TEXT: Record<Link, string> = {
+  offline: 'No session',
+  pending: 'Handshake',
+  online: 'Linked',
+  locked: 'Locked',
+};
+
 export function SignInScreen({ now = new Date() }: { now?: Date }) {
   const { user, loading, signOut } = useSession();
-  const [birthDate, setBirthDate] = useState<string | null>(storedBirthDate);
   const [profile, setProfile] = useState<ProfileState>('unknown');
 
-  const [dateDraft, setDateDraft] = useState('');
-  const [mode, setMode] = useState<'register' | 'signin'>('register');
+  /** A date this device already had refused. */
+  const [refused, setRefused] = useState<boolean>(() => {
+    const stored = storedBirthDate();
+    return stored !== null && !isOldEnough(stored, now);
+  });
+  const [dateDraft, setDateDraft] = useState(() => storedBirthDate() ?? providerDate() ?? '');
+  /** The date-of-birth step in front of the provider button: closed, or open. */
+  const [askingProvider, setAskingProvider] = useState(false);
+  const [providerDraft, setProviderDraft] = useState('');
+  /**
+   * Opens on sign-in: most visits to this screen are a returning trainer, and
+   * the age question lives only on the create-account tab, so the common path
+   * asks nothing beyond email and password.
+   */
+  const [mode, setMode] = useState<'register' | 'signin'>('signin');
   const [displayName, setDisplayName] = useState('');
   const [goUsername, setGoUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -183,26 +283,33 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
     };
   }, [user]);
 
-  function submitAge(e: FormEvent) {
-    e.preventDefault();
-    if (!isRealDate(dateDraft)) {
-      setMessage('Enter your date of birth as year, month and day.');
-      return;
+  /**
+   * The age question, as both creating forms ask it. Returns the date to
+   * record when it clears the minimum, or null after saying why not — a typo
+   * and a refusal are different messages, and only a refusal is remembered.
+   */
+  function checkAge(value: string = dateDraft): string | null {
+    if (!isRealDate(value)) {
+      setMessage(DATE_TYPO);
+      return null;
     }
-    setMessage('');
-    try {
-      window.localStorage.setItem(BIRTH_DATE_KEY, dateDraft);
-    } catch {
-      // A browser refusing storage is not a reason to block registration; the
-      // date simply will not survive a provider round trip.
+    if (!isOldEnough(value, now)) {
+      rememberBirthDate(value);
+      setProviderDate(null);
+      setMessage('');
+      setRefused(true);
+      return null;
     }
-    setBirthDate(dateDraft);
+    return value;
   }
 
   async function register(e: FormEvent) {
     e.preventDefault();
+    setAskingProvider(false);
     if (!displayName.trim()) return setMessage('Choose a display name.');
     if (!goUsername.trim()) return setMessage('Enter your Pokémon GO trainer name.');
+    const birthDate = checkAge();
+    if (!birthDate) return;
     if (!email.trim()) return setMessage('Enter your email address.');
     if (password.length < 8) return setMessage('Use a password of at least 8 characters.');
     const registerCode = normalizeFriendCode(friendCode);
@@ -244,6 +351,7 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
 
   async function signIn(e: FormEvent) {
     e.preventDefault();
+    setAskingProvider(false);
     if (!email.trim()) return setMessage('Enter your email address.');
     if (!password) return setMessage('Enter your password.');
     setBusy(true);
@@ -253,7 +361,12 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
     if (error) setMessage(error.message);
   }
 
-  async function continueWithProvider() {
+  /** The provider button only opens the age step; this is what leaves for Discord. */
+  async function continueWithProvider(e: FormEvent) {
+    e.preventDefault();
+    const birthDate = checkAge(providerDraft);
+    if (!birthDate) return;
+    setProviderDate(birthDate);
     setMessage('');
     const { error } = await supabase.auth.signInWithOAuth({
       provider: OAUTH_PROVIDER,
@@ -264,9 +377,19 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
 
   async function completeProfile(e: FormEvent) {
     e.preventDefault();
-    if (!user || !birthDate) return;
+    if (!user) return;
     if (!displayName.trim()) return setMessage('Choose a display name.');
     if (!goUsername.trim()) return setMessage('Enter your Pokémon GO trainer name.');
+    if (!isRealDate(dateDraft)) return setMessage(DATE_TYPO);
+    if (!isOldEnough(dateDraft, now)) {
+      // No profile is written, and the session a provider signup opened is
+      // closed rather than left signed in to an account it cannot finish.
+      // The age step in front of the button should already have stopped this;
+      // this is the backstop for a session that arrived some other way.
+      checkAge();
+      await signOut();
+      return;
+    }
     if (!normalizeFriendCode(friendCode)) return setMessage(FRIEND_CODE_HINT);
     if (!terms) return setMessage('Accept the terms to finish setting up your account.');
 
@@ -286,10 +409,11 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
       id: user.id,
       display_name: displayName.trim(),
       go_username: goUsername.trim(),
-      birth_date: birthDate,
+      birth_date: dateDraft,
       tos_accepted_at: new Date().toISOString(),
     });
     setBusy(false);
+    if (!error) setProviderDate(null);
     if (error) {
       // 23505 is a unique violation, and display_name is the only unique column
       // anyone can collide with here. 42501 is the policy refusing a request
@@ -338,6 +462,12 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
     }
   }
 
+  function switchMode(next: 'register' | 'signin') {
+    setMode(next);
+    setAskingProvider(false);
+    setMessage('');
+  }
+
   const termsBox = (
     <label className="account-terms">
       <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
@@ -351,70 +481,143 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
     </label>
   );
 
-  /**
-   * Shared by the two forms that create an account, the way `termsBox` is: the
-   * field is the same question in both places, and a second copy is a second
-   * thing to keep in step.
-   */
-  const friendCodeField = (
-    <>
-      <label className="hud-label" htmlFor="friend-code">
-        Pokémon GO friend code
-      </label>
-      <input
-        id="friend-code"
-        className="input"
-        inputMode="numeric"
-        autoComplete="off"
-        placeholder="1234 5678 9012"
-        value={friendCode}
-        onChange={(e) => setFriendCode(e.target.value)}
-      />
-      <p className="account-note">
-        {FRIEND_CODE_HINT} An opponent is shown it only once a match pairs the two of you — it is how
-        you add each other in the game to actually battle.
-      </p>
-    </>
-  );
-
   const alert = message ? (
     <p className="account-alert" role="alert">
       {message}
     </p>
   ) : null;
 
+  const noticeLine = notice ? (
+    <p className="account-note acct-notice" role="status">
+      {notice}
+    </p>
+  ) : null;
+
+  const nameFields = (
+    <>
+      <Field index={1} id="display-name" label="Display name">
+        <input
+          id="display-name"
+          className="input"
+          autoComplete="nickname"
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+        />
+      </Field>
+      <Field
+        index={2}
+        id="go-username"
+        label="Pokémon GO trainer name"
+        note="How an opponent's battle journal identifies you in a dispute. Not verified, and need not be unique."
+      >
+        <input
+          id="go-username"
+          className="input"
+          autoComplete="off"
+          value={goUsername}
+          onChange={(e) => setGoUsername(e.target.value)}
+        />
+      </Field>
+      <Field
+        index={3}
+        id="birth-date"
+        label="Date of birth"
+        note={`Asked once, when an account is made. Paragon/IV accounts are for people aged ${MINIMUM_AGE} and over.`}
+      >
+        <input
+          id="birth-date"
+          className="input"
+          type="date"
+          value={dateDraft}
+          onChange={(e) => setDateDraft(e.target.value)}
+        />
+      </Field>
+    </>
+  );
+
+  /**
+   * Shared by the two forms that create an account, the way `termsBox` is: the
+   * field is the same question in both places, and a second copy is a second
+   * thing to keep in step.
+   */
+  const friendCodeField = (index: number) => (
+    <Field
+      index={index}
+      id="friend-code"
+      label="Pokémon GO friend code"
+      note={`${FRIEND_CODE_HINT} An opponent sees it only once a match pairs you — it is how you add each other in the game to actually battle.`}
+    >
+      <input
+        id="friend-code"
+        className="input acct-mono"
+        inputMode="numeric"
+        autoComplete="off"
+        placeholder="1234 5678 9012"
+        value={friendCode}
+        onChange={(e) => setFriendCode(e.target.value)}
+      />
+    </Field>
+  );
+
+  const refusal = (
+    <div className="acct-refusal" role="alert">
+      <p className="account-alert">You need to be at least {MINIMUM_AGE} to hold a Paragon/IV account.</p>
+      <p className="account-note">
+        That answer is recorded on this device, and there is no account to make here. The rest of
+        Paragon/IV — every ranking, every simulation — needs no account at all, so nothing about the
+        analysis is closed to you.
+      </p>
+    </div>
+  );
+
+  /** Header status, so the console says what state it is in before you read the body. */
+  function link(): Link {
+    if (loading || (user && profile === 'unknown')) return 'pending';
+    if (user && typeof profile === 'object') return 'online';
+    if (user) return 'pending';
+    if (refused && mode === 'register') return 'locked';
+    return 'offline';
+  }
+
+  function title(): string {
+    if (loading) return 'Establishing link';
+    if (user && typeof profile === 'object') return profile.display_name;
+    if (user) return 'Finish your profile';
+    return mode === 'register' ? 'Create your trainer ID' : 'Welcome back';
+  }
+
   function body() {
     if (loading) {
-      return <p className="account-note">Checking whether you are already signed in…</p>;
+      return <p className="account-note acct-scan">Checking whether you are already signed in…</p>;
     }
 
     if (user && profile === 'unknown') {
-      return <p className="account-note">Loading your profile…</p>;
+      return <p className="account-note acct-scan">Loading your profile…</p>;
     }
 
-    /**
-     * An account that already has a profile has already been through the gate,
-     * so it is not asked again — re-asking someone their date of birth every
-     * time they clear their browser storage is friction with nothing behind it.
-     * Every path that can still CREATE an account is below the gate.
-     */
     if (user && typeof profile === 'object') {
       return (
         <div className="account-form">
           <p className="account-note">
             Signed in as <strong>{user.email}</strong>.
           </p>
-          <dl className="account-summary">
-            <dt className="hud-label">Display name</dt>
-            <dd>{profile.display_name}</dd>
-            <dt className="hud-label">Trainer name</dt>
-            <dd>{profile.go_username}</dd>
-            <dt className="hud-label">Friend code</dt>
-            <dd>
-              {code === 'unknown'
-                ? 'Loading…'
-                : (code ?? 'Not set — an opponent you match with has no way to add you.')}
-            </dd>
+          <dl className="account-summary acct-readout">
+            <div className="acct-readout-row">
+              <dt className="hud-label">Display name</dt>
+              <dd>{profile.display_name}</dd>
+            </div>
+            <div className="acct-readout-row">
+              <dt className="hud-label">Trainer name</dt>
+              <dd>{profile.go_username}</dd>
+            </div>
+            <div className="acct-readout-row">
+              <dt className="hud-label">Friend code</dt>
+              <dd className={code === null ? 'is-missing' : undefined}>
+                {code === 'unknown'
+                  ? 'Loading…'
+                  : (code ?? 'Not set — an opponent you match with has no way to add you.')}
+              </dd>
+            </div>
           </dl>
           {/*
             An account with no code on file gets the form outright, not a
@@ -425,36 +628,39 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
           {code !== 'unknown' &&
             (editingCode || code === null ? (
               <form className="account-form" onSubmit={submitCode}>
-                <label className="hud-label" htmlFor="account-friend-code">
-                  Pokémon GO friend code
-                </label>
-                <input
+                <Field
+                  index={1}
                   id="account-friend-code"
-                  className="input"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  placeholder="1234 5678 9012"
-                  value={codeDraft}
-                  onChange={(e) => setCodeDraft(e.target.value)}
-                />
-                <p className="account-note">
-                  {FRIEND_CODE_HINT} An opponent is shown it only once a match pairs the two of you.
-                </p>
-                <button type="submit" className="btn btn-primary" disabled={busy}>
-                  Save friend code
-                </button>
-                {code !== null && (
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={() => {
-                      setEditingCode(false);
-                      setMessage('');
-                    }}
-                  >
-                    Cancel
+                  label="Pokémon GO friend code"
+                  note={`${FRIEND_CODE_HINT} An opponent sees it only once a match pairs you.`}
+                >
+                  <input
+                    id="account-friend-code"
+                    className="input acct-mono"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    placeholder="1234 5678 9012"
+                    value={codeDraft}
+                    onChange={(e) => setCodeDraft(e.target.value)}
+                  />
+                </Field>
+                <div className="acct-actions">
+                  <button type="submit" className="btn btn-primary" disabled={busy}>
+                    Save friend code
                   </button>
-                )}
+                  {code !== null && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => {
+                        setEditingCode(false);
+                        setMessage('');
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
               </form>
             ) : (
               <button
@@ -470,67 +676,23 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
                 Change friend code
               </button>
             ))}
-          {notice ? (
-            <p className="account-note" role="status">
-              {notice}
-            </p>
-          ) : null}
+          {noticeLine}
           {alert}
-          <a className="btn btn-primary" href={hashForPlayer(user.id)}>
-            View and edit your profile
-          </a>
-          <button type="button" className="btn btn-secondary" onClick={() => void signOut()}>
-            Sign out
-          </button>
-        </div>
-      );
-    }
-
-    // The gate, in front of everything that could still create an account —
-    // both sign-in methods and the finish-your-profile form a provider signup
-    // lands on.
-    if (!birthDate) {
-      return (
-        <form className="account-form" onSubmit={submitAge}>
-          <label className="hud-label" htmlFor="birth-date">
-            Date of birth
-          </label>
-          <input
-            id="birth-date"
-            className="input"
-            type="date"
-            value={dateDraft}
-            onChange={(e) => setDateDraft(e.target.value)}
-          />
-          <p className="account-note">
-            Asked once, before an account can be made. Paragon/IV is for people aged{' '}
-            {MINIMUM_AGE} and over.
-          </p>
-          {alert}
-          <button type="submit" className="btn btn-primary">
-            Continue
-          </button>
-        </form>
-      );
-    }
-
-    if (!isOldEnough(birthDate, now)) {
-      return (
-        <div className="account-form" role="alert">
-          <p className="account-alert">
-            You need to be at least {MINIMUM_AGE} to hold a Paragon/IV account.
-          </p>
-          <p className="account-note">
-            That answer is recorded on this device, and there is no account to make here. The rest
-            of Paragon/IV — every ranking, every simulation — needs no account at all, so nothing
-            about the analysis is closed to you.
-          </p>
+          <div className="acct-actions">
+            <a className="btn btn-primary" href={hashForPlayer(user.id)}>
+              View and edit your profile
+            </a>
+            <button type="button" className="btn btn-secondary" onClick={() => void signOut()}>
+              Sign out
+            </button>
+          </div>
         </div>
       );
     }
 
     // Signed in, with nothing to show for it yet. Reached by a provider signup,
-    // which collects none of this, or by losing a display-name race.
+    // which collects none of this, or by losing a display-name race. This is
+    // where a first-time Discord account is asked its age.
     if (user && profile === 'missing') {
       return (
         <form className="account-form" onSubmit={completeProfile}>
@@ -538,154 +700,182 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
             Your account exists and is signed in as <strong>{user.email}</strong>. It needs a name
             before anyone else can see it.
           </p>
-          <label className="hud-label" htmlFor="display-name">
-            Display name
-          </label>
-          <input
-            id="display-name"
-            className="input"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-          />
-          <label className="hud-label" htmlFor="go-username">
-            Pokémon GO trainer name
-          </label>
-          <input
-            id="go-username"
-            className="input"
-            value={goUsername}
-            onChange={(e) => setGoUsername(e.target.value)}
-          />
-          <p className="account-note">
-            Your trainer name is how an opponent's battle journal identifies you in a dispute. It
-            is not verified, and it does not have to be unique.
-          </p>
-          {friendCodeField}
+          {nameFields}
+          {friendCodeField(4)}
           {termsBox}
           {alert}
-          <button type="submit" className="btn btn-primary" disabled={busy}>
-            Finish setting up
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={() => void signOut()}>
-            Sign out
-          </button>
+          <div className="acct-actions">
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              Finish setting up
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => void signOut()}>
+              Sign out
+            </button>
+          </div>
         </form>
       );
     }
 
-    // Old enough, not signed in.
+    // Not signed in.
     return (
       <div className="account-form">
-        <div className="account-modes">
+        <div className="acct-modes" role="tablist" aria-label="Account" data-mode={mode}>
+          <span className="acct-modes-rail" aria-hidden="true" />
           <button
             type="button"
-            className={`btn chip-btn${mode === 'register' ? ' is-active' : ''}`}
-            onClick={() => {
-              setMode('register');
-              setMessage('');
-            }}
+            role="tab"
+            aria-selected={mode === 'register'}
+            className={`acct-mode${mode === 'register' ? ' is-active' : ''}`}
+            onClick={() => switchMode('register')}
           >
             Create account
           </button>
           <button
             type="button"
-            className={`btn chip-btn${mode === 'signin' ? ' is-active' : ''}`}
-            onClick={() => {
-              setMode('signin');
-              setMessage('');
-            }}
+            role="tab"
+            aria-selected={mode === 'signin'}
+            className={`acct-mode${mode === 'signin' ? ' is-active' : ''}`}
+            onClick={() => switchMode('signin')}
           >
             Sign in
           </button>
         </div>
 
-        {notice ? <p className="account-note" role="status">{notice}</p> : null}
+        {noticeLine}
 
         {mode === 'register' ? (
-          <form className="account-form" onSubmit={register}>
-            <label className="hud-label" htmlFor="display-name">
-              Display name
-            </label>
-            <input
-              id="display-name"
-              className="input"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-            />
-            <label className="hud-label" htmlFor="go-username">
-              Pokémon GO trainer name
-            </label>
-            <input
-              id="go-username"
-              className="input"
-              value={goUsername}
-              onChange={(e) => setGoUsername(e.target.value)}
-            />
-            <label className="hud-label" htmlFor="email">
-              Email
-            </label>
-            <input
-              id="email"
-              className="input"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            <label className="hud-label" htmlFor="password">
-              Password
-            </label>
-            <input
-              id="password"
-              className="input"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            {friendCodeField}
-            {termsBox}
-            {alert}
-            <button type="submit" className="btn btn-primary" disabled={busy}>
-              Create account
-            </button>
-          </form>
+          refused ? (
+            refusal
+          ) : (
+            <form className="account-form" onSubmit={register} key="register">
+              {nameFields}
+              <Field index={4} id="email" label="Email">
+                <input
+                  id="email"
+                  className="input"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </Field>
+              <Field index={5} id="password" label="Password" note="At least 8 characters.">
+                <input
+                  id="password"
+                  className="input"
+                  type="password"
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </Field>
+              {friendCodeField(6)}
+              {termsBox}
+              {askingProvider ? null : alert}
+              <button type="submit" className="btn btn-primary acct-submit" disabled={busy}>
+                Create account
+              </button>
+            </form>
+          )
         ) : (
-          <form className="account-form" onSubmit={signIn}>
-            <label className="hud-label" htmlFor="email">
-              Email
-            </label>
-            <input
-              id="email"
-              className="input"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            <label className="hud-label" htmlFor="password">
-              Password
-            </label>
-            <input
-              id="password"
-              className="input"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            {alert}
-            <button type="submit" className="btn btn-primary" disabled={busy}>
+          <form className="account-form" onSubmit={signIn} key="signin">
+            <Field index={1} id="email" label="Email">
+              <input
+                id="email"
+                className="input"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </Field>
+            <Field index={2} id="password" label="Password">
+              <input
+                id="password"
+                className="input"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </Field>
+            {askingProvider ? null : alert}
+            <button type="submit" className="btn btn-primary acct-submit" disabled={busy}>
               Sign in
             </button>
           </form>
         )}
 
-        <div className="account-oauth">
-          <span className="account-note">or</span>
-          <button type="button" className="btn btn-secondary" onClick={() => void continueWithProvider()}>
-            Continue with {OAUTH_LABEL}
-          </button>
-        </div>
+        {/* The provider button can create an account on its way back, so it sits
+            behind the age question on both tabs, and a refusal closes it on
+            both. An existing email account can still sign in. */}
+        {refused ? (
+          mode === 'signin' && (
+            <p className="account-note">
+              A date of birth under {MINIMUM_AGE} was given on this device, so {OAUTH_LABEL}, which can
+              create an account, is closed here. An account that uses email can still sign in above.
+            </p>
+          )
+        ) : askingProvider ? (
+          <form className="account-form account-oauth" onSubmit={continueWithProvider} key="provider">
+            <span className="acct-divider">
+              <span>{OAUTH_LABEL}</span>
+            </span>
+            <Field
+              index={1}
+              id="provider-birth-date"
+              label="Date of birth"
+              note={`${OAUTH_LABEL} can create an account on the way back, so this is asked first. Paragon/IV accounts are for people aged ${MINIMUM_AGE} and over.`}
+            >
+              <input
+                id="provider-birth-date"
+                className="input"
+                type="date"
+                value={providerDraft}
+                onChange={(e) => setProviderDraft(e.target.value)}
+              />
+            </Field>
+            {alert}
+            <div className="acct-actions">
+              <button type="submit" className="btn btn-primary acct-provider">
+                Continue to {OAUTH_LABEL}
+                <span className="acct-provider-arrow" aria-hidden="true">→</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  setAskingProvider(false);
+                  setMessage('');
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="account-oauth">
+            <span className="acct-divider">
+              <span>or</span>
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary acct-provider"
+              onClick={() => {
+                setMessage('');
+                setAskingProvider(true);
+              }}
+            >
+              Continue with {OAUTH_LABEL}
+              <span className="acct-provider-arrow" aria-hidden="true">→</span>
+            </button>
+          </div>
+        )}
       </div>
     );
   }
+
+  const state = link();
 
   return (
     <>
@@ -693,7 +883,26 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
         title="Account"
         blurb="An account is only needed for the parts other people can see. Every ranking and every simulation works without one."
       />
-      <div className="panel account-panel">{body()}</div>
+      <section className="panel account-panel acct-console" data-link={state}>
+        <header className="acct-head">
+          <span className="acct-sigil" aria-hidden="true">
+            <svg viewBox="0 0 40 40">
+              <polygon className="acct-sigil-hex" points="20,2 36,11 36,29 20,38 4,29 4,11" />
+              <circle className="acct-sigil-core" cx="20" cy="20" r="5" />
+              <path className="acct-sigil-arc" d="M20 9a11 11 0 0 1 11 11" />
+            </svg>
+          </span>
+          <div className="acct-head-text">
+            <span className="hud-label">Paragon/IV · Trainer access</span>
+            <h2 className="acct-title">{title()}</h2>
+          </div>
+          <span className="acct-status" data-link={state}>
+            <i aria-hidden="true" />
+            {LINK_TEXT[state]}
+          </span>
+        </header>
+        <div className="acct-body">{body()}</div>
+      </section>
     </>
   );
 }

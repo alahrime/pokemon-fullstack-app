@@ -19,6 +19,12 @@ describe('evolution lines', () => {
     expect(ids('vulpix_alolan')).toEqual(['vulpix_alolan', 'ninetales_alolan']);
   });
 
+  it('ignores an upstream link between two different families', () => {
+    // PvPoke lists Carkol's parent as Boltund; following it put Yamper and Boltund in Coalossal's line.
+    expect(ids('coalossal')).toEqual(['rolycoly', 'carkol', 'coalossal']);
+    expect(ids('boltund')).toEqual(['yamper', 'boltund']);
+  });
+
   it('connects through a form we do not ship', () => {
     expect(ids('vivillon')).toContain('scatterbug');
   });

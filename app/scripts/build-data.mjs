@@ -505,10 +505,20 @@ species.sort((a, b) => a.dex - b.dex || a.id.localeCompare(b.id));
     return x;
   };
   const join = (a, b) => root.set(find(a), find(b));
+  // A link between two different named families is an upstream typo, not an evolution: PvPoke lists Carkol's parent
+  // as Boltund, which merged Yamper and Boltund into Coalossal's line. `family` is too coarse to build lines from,
+  // but it is still a reliable veto. Entries with no family id (Gastrodon, Phione, Silvally) still link.
+  const familyOf = new Map(pokemon.map((p) => [p.speciesId, p.family?.id]));
+  const link = (a, b) => {
+    const fa = familyOf.get(a);
+    const fb = familyOf.get(b);
+    if (fa && fb && fa !== fb) return;
+    join(a, b);
+  };
   for (const p of pokemon) {
     if (p.speciesId.endsWith('_shadow')) continue;
-    if (p.family?.parent) join(p.speciesId, p.family.parent);
-    for (const e of p.family?.evolutions ?? []) join(p.speciesId, e);
+    if (p.family?.parent) link(p.speciesId, p.family.parent);
+    for (const e of p.family?.evolutions ?? []) link(p.speciesId, e);
     const base = p.speciesId.replace(/_(mega(_[xy])?|primal)$/, '');
     if (base !== p.speciesId) join(p.speciesId, base);
   }

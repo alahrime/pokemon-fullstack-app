@@ -557,7 +557,12 @@ export function SpeciesSearch({
         // A press anywhere on the panel (its scrollbar, the padding between rows, the empty-result note) must not
         // blur the input: blur closes the list, which dropped it under the cursor before a pick was made.
         <div
-          className={`search-dropdown${dropUp ? ' is-up' : ''}`}
+          // A named container: tiles and the status strip adapt to the board's own
+          // width, which is what they live in, rather than to the window's — the
+          // add-to-team modal is a narrow board inside a wide window.
+          // (Kept apart from the interpolation: glued to `${…}` the class is not
+          // a token Tailwind's scanner recognises, and silently never generates.)
+          className={`search-dropdown @container/board ${dropUp ? 'is-up' : ''}`.trim()}
           onMouseDown={(e) => e.preventDefault()}
           // Its own width and offset, not the field's: see `panel` above.
           style={{ left: panel.left, width: panel.width, right: 'auto' }}
@@ -581,7 +586,7 @@ export function SpeciesSearch({
               {cols}×{Math.max(1, Math.min(rowCount, Math.floor((boxH - GRID_PAD + TILE_GAP) / ROW_PITCH)))} view
             </span>
           </span>
-          <span className="search-status-keys">
+          <span className="search-status-keys @max-[640px]/board:hidden">
             <kbd>↑↓</kbd>
             <kbd>←→</kbd> move <kbd>↵</kbd> pick <kbd>esc</kbd> close
           </span>
@@ -650,7 +655,7 @@ export function SpeciesSearch({
                 commit(r.ref);
               }}
               onMouseEnter={() => setActiveIndex(i)}
-              className={`search-row search-tile${i === activeIndex ? ' is-active' : ''}${r.shadow ? ' is-shadow' : ''}`}
+              className={`group/tile search-row search-tile${i === activeIndex ? ' is-active' : ''}${r.shadow ? ' is-shadow' : ''}`}
               // Height is the one value that must agree with the windowing
               // arithmetic, so it comes from the same constant. The stagger
               // runs along the reading order, capped so a long board does not
@@ -669,7 +674,9 @@ export function SpeciesSearch({
                     a second dex number. */}
                 {rank !== Number.MAX_SAFE_INTEGER && (
                   <span className="numeric search-row-rank">
-                    <i>rk</i>
+                    {/* The label goes first when tiles get narrow; the chip's
+                        tint still separates it from the dex number. */}
+                    <i className="@max-[560px]/board:hidden">rk</i>
                     {rank}
                   </span>
                 )}
@@ -684,14 +691,19 @@ export function SpeciesSearch({
                   className="search-tile-sprite"
                 />
               </span>
-              <span className="search-row-name" title={r.name}>
+              <span className="search-row-name group-aria-selected/tile:text-ink" title={r.name}>
                 {highlight(r.name, debounced)}
               </span>
               {/* Typing is the fastest way to tell near-identical forms apart
                   while scanning; icons carry it without stealing name width. */}
               <span className="search-row-meta">
-                {r.species.types.map((t) => (
-                  <span key={t} className="search-tile-type" style={{ ['--type' as string]: `var(--type-${t})` }}>
+                {r.species.types.map((t, ti) => (
+                  <span
+                    key={t}
+                    // Chips pop on engage, the second a beat after the first.
+                    className="search-tile-type transition-transform duration-(--dur-2) ease-spring delay-(--chip-delay) group-aria-selected/tile:-translate-y-px group-aria-selected/tile:scale-110 motion-reduce:transition-none motion-reduce:group-aria-selected/tile:transform-none"
+                    style={{ ['--type' as string]: `var(--type-${t})`, ['--chip-delay' as string]: `${ti * 40}ms` }}
+                  >
                     <TypeIcon type={t} size={14} />
                   </span>
                 ))}

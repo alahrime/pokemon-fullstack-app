@@ -3760,7 +3760,7 @@ button:disabled,
   transform: translateY(-3px) scale(1.12);
   filter: drop-shadow(0 6px 4px rgb(0 0 0 / 0.3)) drop-shadow(0 0 6px color-mix(in srgb, var(--t1) 45%, transparent));
 }
-.search-tile.is-active .search-row-name { color: var(--color-text); }
+/* The name brightens via `group-aria-selected/tile:text-ink` in the markup. */
 .search-tile.is-active .search-row-dex,
 .search-tile.is-active .search-row-rank { color: var(--fx-ink); }
 .search-tile.is-active .search-row-rank { background: color-mix(in srgb, var(--fx) 14%, transparent); }

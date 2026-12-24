@@ -1,4 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
+import { SearchField } from '../SearchField';
 import { isCounted, type Pairing } from '../../lib/tournaments';
 import { playerName } from './playerName';
 
@@ -56,22 +57,31 @@ function Table({ p, names, me, now, q }: { p: Pairing; names: ReadonlyMap<string
 
 export function Bracket({ pairings, names, players, rounds, currentRound, me, query = '', now }: Props) {
   const [q, setQ] = useState(query);
+  const searchId = useId();
   const needle = q.trim().toLowerCase();
   const played = useMemo(() => [...new Set(pairings.map((p) => p.round))].sort((x, y) => x - y), [pairings]);
   const hit = (p: Pairing) => !needle
     || [p.playerA, p.playerB].some((id) => id !== null && playerName(names, id).toLowerCase().includes(needle));
   if (pairings.length === 0) return <p className="panel text-muted">No pairings yet</p>;
   const cols = played.map((r) => [r, pairings.filter((p) => p.round === r && hit(p))] as const).filter(([, ps]) => ps.length);
+  const tables = cols.reduce((n, [, ps]) => n + ps.length, 0);
   return (
     <div className="bracket">
       <div className="bracket-head">
         <span className="hud-label">{currentRound} / {rounds} Rounds</span>
         <span className="hud-label">{players} Players</span>
-        <label className="bracket-search">
-          <span className="hud-label">Search players</span>
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Opponent name" />
-        </label>
-        {q && <button type="button" className="btn" onClick={() => setQ('')}>Clear</button>}
+        <div className="bracket-search">
+          <label className="hud-label" htmlFor={searchId}>Search players</label>
+          <SearchField
+            id={searchId}
+            type="search"
+            value={q}
+            onValueChange={setQ}
+            placeholder="Opponent name"
+            clearLabel="Clear"
+            count={needle ? `${tables} ${tables === 1 ? 'table' : 'tables'}` : undefined}
+          />
+        </div>
       </div>
       {cols.length === 0 && <p className="text-muted">No matching players</p>}
       <div className="bracket-scroll" role="region" aria-label="Bracket, scrollable" tabIndex={0}>

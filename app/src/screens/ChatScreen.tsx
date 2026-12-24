@@ -3,6 +3,7 @@ import { useChannelList } from '../state/ChannelListContext';
 import { useChatDockRequest } from '../state/ChatDockContext';
 import { isChannelUnread } from '../lib/channels';
 import { ChatRailRow } from '../components/ChatRailRow';
+import { SearchField } from '../components/SearchField';
 import { useProfiles } from '../components/TrainerBits';
 import { useSession } from '../state/SessionContext';
 import { ChatPane } from '../components/ChatPane';
@@ -52,13 +53,12 @@ export function ChatScreen() {
   return (
     <div className={`chat-screen${showPanel ? ' has-panel' : ''}`}>
       <section className="chat-inbox panel chamfer-9" aria-label="Conversations">
-        <input
-          className="input"
+        <SearchField
           type="search"
           placeholder="Search conversations"
           aria-label="Search conversations"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onValueChange={setQuery}
         />
         <div className="seg-group" role="group" aria-label="Filter conversations">
           {FILTERS.map(([id, label]) => (

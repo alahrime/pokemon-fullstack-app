@@ -1586,8 +1586,7 @@ textarea.input { min-height: 90px; resize: vertical; }
    when the label goes from "Fast moves" to the longer "Charge moves". */
 .mv-kind { width: min(232px, 100%); }
 .mv-search { flex: 1 1 320px; }
-.mv-search-field { position: relative; display: block; }
-.mv-search-field .input { width: 100%; padding-left: var(--field-pad, 34px); }
+/* The field itself is <SearchField>: its geometry and lock-on live there. */
 /* The kind picker. A native <select> draws its expanded list in the operating
    system's own chrome — a white menu no stylesheet here can reach — so this is
    a listbox in the app's overlay language instead. */
@@ -6829,15 +6828,18 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
    faded text colour for someone put out of sight on purpose. Search hits
    carry no `data-kind` and so no colour — they are not yet any of the four
    states a rail exists to tell apart. */
+/* Field and Search submit are one <SearchField> part now — the button sits
+   flush in the field's outline — so the row only spaces it from the label. */
 .friend-search-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
+  margin-top: var(--space-1);
+  min-width: 0;
 }
-.friend-search-row .input {
-  flex: 1 1 16rem;
-  min-width: 8rem;
+/* SearchSubmit's busy sweep: a band of --fx crossing the button, run only
+   while aria-busy (the one repeating motion in the field, and only for as
+   long as the work it reports). */
+@keyframes search-busy {
+  from { translate: -100% 0; }
+  to { translate: 200% 0; }
 }
 .friend-row {
   display: flex;
@@ -7563,7 +7565,7 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
 /* Tournament bracket, standings, players. Result is carried by the ✓/✗ mark and words; the tint is only reinforcement. */
 .bracket, .players-tab { display: grid; gap: var(--space-2); min-width: 0; }
 .bracket-head { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }
-.bracket-search { display: grid; gap: var(--space-1); min-width: 0; }
+.bracket-search { display: grid; gap: var(--space-1); min-width: 0; width: min(18rem, 100%); }
 .tournament-panel { min-width: 0; }
 .bracket-scroll { overflow-x: auto; min-width: 0; }
 .bracket-rounds { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min(240px, 100%), 1fr); gap: var(--space-3); }

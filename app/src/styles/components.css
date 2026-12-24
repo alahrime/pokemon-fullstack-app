@@ -3572,87 +3572,223 @@ button:disabled,
 .nav-brand:hover { color: var(--color-accent); }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   SEARCH RESULT ROWS
+   SEARCH RESULT TILES
 
-   Every row is exactly ROW_H tall — the windowing maths in SpeciesSearch is a
-   slice, not a measurement, so a row that grows by a pixel desynchronises the
-   scrollbar from the list. Height is therefore set from the TS constant; only
-   appearance lives here.
+   Results are a board of tiles, 3–10 across depending on the panel's width,
+   so a random draw shows 24–40 Pokémon at once instead of a column of eight.
+   Every tile is exactly TILE_H tall in a grid row ROW_PITCH tall — the
+   windowing in SpeciesSearch is a slice over rows, not a measurement, so a
+   tile that grows by a pixel desynchronises the scrollbar from the board.
+   Heights are therefore set from the TS constants; only appearance lives here.
+
+   Anatomy, top to bottom: dex and rank micro-labels, a 60px sprite over a
+   halo in the primary type's colour, the name, type glyphs, and a rail along
+   the foot that runs from the first type's colour to the second's.
    ═══════════════════════════════════════════════════════════════════════ */
 
-.search-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: 0 var(--space-3);
+.search-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 8), minmax(0, 1fr));
+  align-items: start;
   position: relative;
-  border-left: 3px solid transparent;
-  transition: background var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+  z-index: 1;
 }
 
-/* The active row is marked with a lit rail and a tinted ground rather than a
-   solid accent fill. The old full-bleed fill inverted the text, which meant the
-   type icons and the dex number had to fight it — at this row height there is
-   room to indicate selection without recolouring everything inside it. */
-.search-row.is-active {
-  background: color-mix(in oklab, var(--color-accent) 14%, transparent);
-  border-left-color: var(--color-accent);
+.search-tile {
+  --tile-edge: color-mix(in srgb, var(--t1) 22%, var(--rule-hairline));
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  justify-items: center;
+  gap: 2px;
+  padding: 6px 8px 9px;
+  cursor: pointer;
+  isolation: isolate;
+  /* The machined chamfer, at the 9px the rest of the HUD uses. */
+  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--t1) 7%, transparent), transparent 55%),
+    color-mix(in srgb, var(--surface-2) 70%, var(--surface-1));
+  /* A hairline drawn inside the clip, since a border would be cut at the
+     chamfered corners. */
+  box-shadow: inset 0 0 0 1px var(--tile-edge);
+  transition:
+    transform var(--dur-2) var(--ease-out),
+    background var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
+}
+/* The two-type rail along the foot. Mono-types run one colour end to end. */
+.search-tile::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--t1) 0 50%, var(--t2) 50% 100%);
+  opacity: 0.55;
+  transform: scaleX(0.4);
+  transform-origin: left;
+  transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-2) var(--ease-out);
+}
+/* The chamfered corner gets a lit notch on approach. */
+.search-tile::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 13px;
+  height: 13px;
+  background: linear-gradient(135deg, transparent 0 calc(50% - 1px), var(--fx) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
+  opacity: 0;
+  transition: opacity var(--dur-2) var(--ease-out);
 }
 
-.search-row-name {
-  /* Tight line box. The inherited 1.55 gave a 14px name a 21.7px line, which
-     put the two-line block's optical weight above its geometric centre — every
-     box measured centred and the row still read as sitting high. */
-  font-size: var(--text-md);
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.search-row-meta {
-  display: inline-flex;
+.search-tile-head {
+  display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
+  align-self: stretch;
+  padding-left: 6px;
   line-height: 1;
+  min-width: 0;
 }
+
+/* Pokédex number: the one figure a bare hash should mean. */
+.search-row-dex {
+  font-size: var(--text-2xs);
+  color: var(--text-faint);
+  letter-spacing: var(--tracking-wide);
+  transition: color var(--dur-1) var(--ease-out);
+}
+.search-row-dex::before { content: '#'; opacity: 0.5; }
 
 /* Best rank in any league, labelled so it cannot be mistaken for the dex. */
 .search-row-rank {
   display: inline-flex;
   align-items: baseline;
-  gap: 3px;
+  gap: 2px;
+  padding: 1px 4px;
   font-size: var(--text-2xs);
   color: var(--text-muted);
+  background: color-mix(in srgb, var(--color-text) 6%, transparent);
+  transition: color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out);
 }
 .search-row-rank i {
   font-style: normal;
   font-family: var(--font-body);
+  font-size: 8px;
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
   color: var(--text-faint);
 }
-.search-row.is-active .search-row-rank { color: var(--color-accent); }
 
-/* Pokédex number: the one figure a bare hash should mean. Right-aligned in a
-   fixed column so it forms a clean edge down the list while scrolling. */
-.search-row-dex {
-  flex: none;
-  font-size: var(--text-xs);
-  color: var(--text-faint);
-  letter-spacing: var(--tracking-wide);
-  min-width: 42px;
-  text-align: right;
+.search-tile-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  align-self: center;
+}
+/* A soft disc of the primary type behind the sprite, with a ring that
+   tightens in when the tile is engaged. */
+.search-tile-halo {
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--t1) 30%, transparent), color-mix(in srgb, var(--t1) 0%, transparent));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--t1) 0%, transparent);
+  transform: scale(0.85);
+  transition: transform var(--dur-3) var(--ease-out), box-shadow var(--dur-3) var(--ease-out), background var(--dur-3) var(--ease-out);
+}
+.search-tile-sprite {
+  position: relative;
+  transition: transform var(--dur-3) var(--ease-spring), filter var(--dur-3) var(--ease-out);
+  filter: drop-shadow(0 3px 2px rgb(0 0 0 / 0.25));
+}
+
+.search-row-name {
+  /* Tight line box: centred text in a fixed-height tile, so the inherited
+     1.55 would only push the glyphs off their optical middle. */
+  max-width: 100%;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   transition: color var(--dur-1) var(--ease-out);
 }
-.search-row-dex::before { content: '#'; opacity: 0.5; }
-.search-row.is-active .search-row-dex { color: var(--color-accent); }
+
+.search-row-meta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  line-height: 1;
+  min-height: 18px;
+}
+.search-tile-type {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 18px;
+  background: color-mix(in srgb, var(--type, var(--color-accent)) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--type, var(--color-accent)) 35%, transparent);
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+}
+
+/* ── Engaged: hover, or the keyboard cursor sitting on it ──────────────── */
+.search-tile.is-active {
+  --tile-edge: color-mix(in srgb, var(--fx) 55%, transparent);
+  transform: translateY(-2px);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--t1) 16%, transparent), transparent 70%),
+    var(--surface-2);
+}
+.search-tile.is-active::after { transform: scaleX(1); opacity: 1; }
+.search-tile.is-active::before { opacity: 1; }
+.search-tile.is-active .search-tile-halo {
+  transform: scale(1.08);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--t1) 48%, transparent), color-mix(in srgb, var(--t1) 0%, transparent));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--t1) 45%, transparent), 0 0 18px -2px color-mix(in srgb, var(--t1) 55%, transparent);
+}
+.search-tile.is-active .search-tile-sprite {
+  transform: translateY(-3px) scale(1.12);
+  filter: drop-shadow(0 6px 4px rgb(0 0 0 / 0.3)) drop-shadow(0 0 6px color-mix(in srgb, var(--t1) 45%, transparent));
+}
+.search-tile.is-active .search-row-name { color: var(--color-text); }
+.search-tile.is-active .search-row-dex,
+.search-tile.is-active .search-row-rank { color: var(--fx-ink); }
+.search-tile.is-active .search-row-rank { background: color-mix(in srgb, var(--fx) 14%, transparent); }
+.search-tile:active { transform: translateY(0) scale(0.98); transition-duration: var(--dur-1); }
+
+/* ── Entrance: once per opening or new result set, never on scroll ─────── */
+.search-grid.is-entering .search-tile {
+  animation: search-tile-in var(--dur-4) var(--ease-out) backwards;
+  animation-delay: var(--stagger, 0ms);
+}
+@keyframes search-tile-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.94);
+    filter: blur(2px);
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .search-row, .nav-brand { transition: none; }
+  .search-tile,
+  .search-tile::after,
+  .search-tile::before,
+  .search-tile-halo,
+  .search-tile-sprite,
+  .nav-brand { transition: none; }
+  .search-grid.is-entering .search-tile { animation: none; }
+  .search-tile.is-active,
+  .search-tile.is-active .search-tile-sprite { transform: none; }
 }
 
 /* Empty state. Shares the dropdown's surface so a search that finds nothing
@@ -9646,6 +9782,24 @@ button.bm-val:focus-visible { outline: var(--ring-width) solid var(--focus-ring)
   border-bottom: var(--border-hairline) solid var(--rule-hairline);
 }
 .search-status b { color: var(--fx-ink); font-weight: 800; }
+.search-status-count { display: inline-flex; align-items: center; gap: 6px; }
+/* A status LED that lights once when the panel opens. */
+.search-status-led {
+  width: 6px;
+  height: 6px;
+  background: var(--fx);
+  box-shadow: 0 0 6px var(--fx);
+  clip-path: polygon(2px 0, 100% 0, 100% calc(100% - 2px), calc(100% - 2px) 100%, 0 100%, 0 2px);
+  animation: search-led var(--dur-5) var(--ease-out) 1;
+}
+@keyframes search-led { 0%, 40% { opacity: 0.2; } 20%, 60% { opacity: 1; } }
+.search-status-grid {
+  margin-left: 4px;
+  padding-left: 8px;
+  border-left: var(--border-hairline) solid var(--rule-hairline);
+  color: var(--text-faint);
+}
+@media (max-width: 520px) { .search-status-grid { display: none; } }
 .search-status-keys { display: inline-flex; align-items: center; gap: 5px; overflow: hidden; }
 .search-status kbd {
   font-family: var(--font-mono);
@@ -9658,29 +9812,59 @@ button.bm-val:focus-visible { outline: var(--ring-width) solid var(--focus-ring)
 }
 @media (hover: none) { .search-status-keys { display: none; } }
 
-.search-scroll { position: relative; }
+.search-scroll {
+  position: relative;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--fx) 45%, var(--rule-strong)) transparent;
+  /* A faint blueprint grid under the board, so the gaps read as a surface. */
+  background:
+    linear-gradient(var(--grid-line) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) 0 0 / 24px 24px;
+}
+/* The keyboard/hover cursor: a lit frame that glides between tiles. Its width
+   is one column's share of the row, so SpeciesSearch can step it a column by
+   translating a multiple of its own width plus the gap. It sits under the
+   tiles' faces and shows as their frame, brackets at two corners. */
 .search-cursor {
+  --gap: 8px;
+  position: absolute;
+  left: 10px;
+  top: 0;
+  z-index: 2;
+  width: calc((100% - 20px - (var(--cols, 8) - 1) * var(--gap)) / var(--cols, 8));
+  pointer-events: none;
+  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+  background:
+    linear-gradient(var(--fx), var(--fx)) top right / 12px 2px no-repeat,
+    linear-gradient(var(--fx), var(--fx)) top right / 2px 12px no-repeat,
+    linear-gradient(var(--fx), var(--fx)) bottom left / 12px 2px no-repeat,
+    linear-gradient(var(--fx), var(--fx)) bottom left / 2px 12px no-repeat;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fx) 60%, transparent), inset 0 0 22px -6px color-mix(in srgb, var(--fx) 55%, transparent);
+  margin-top: -2px; /* rides with the engaged tile's 2px lift */
+  transition: transform var(--dur-3) var(--ease-out);
+}
+/* One sweep down the board per new result set: the readout refreshing. */
+.search-sweep {
   position: absolute;
   left: 0;
   right: 0;
   top: 0;
-  z-index: 0;
+  height: 60px;
+  z-index: 3;
   pointer-events: none;
-  background: linear-gradient(90deg,
-    color-mix(in srgb, var(--fx) 22%, transparent),
-    color-mix(in srgb, var(--fx) 7%, transparent) 65%,
-    transparent);
-  box-shadow:
-    inset 3px 0 0 var(--fx),
-    inset 0 1px 0 color-mix(in srgb, var(--fx) 30%, transparent),
-    inset 0 -1px 0 color-mix(in srgb, var(--fx) 30%, transparent);
-  transition: transform var(--dur-2) var(--ease-out);
+  opacity: 0;
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--fx) 12%, transparent) 85%, color-mix(in srgb, var(--fx) 45%, transparent) 99%, transparent);
+  animation: search-sweep var(--dur-5) var(--ease-out) 1;
 }
-/* The cursor is the highlight now; the row only recolours its figures. */
-.search-row { z-index: 1; }
-.search-row.is-active { background: transparent; border-left-color: transparent; }
-.search-row.is-active .search-row-rank,
-.search-row.is-active .search-row-dex { color: var(--fx-ink); }
+@keyframes search-sweep {
+  0% { transform: translateY(-60px); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translateY(600px); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-cursor { transition: none; }
+  .search-sweep { display: none; }
+}
 .search-hit {
   background: none;
   color: var(--fx-ink);

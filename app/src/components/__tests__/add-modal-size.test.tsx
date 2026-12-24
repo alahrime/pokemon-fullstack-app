@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fireEvent } from '@testing-library/react';
 import { renderApp } from '../../test/render';
 import { AddPokemonModal, MODAL_LIST_H } from '../AddPokemonModal';
-import { SpeciesSearch } from '../SpeciesSearch';
+import { SpeciesSearch, LIST_H, MIN_LIST_H } from '../SpeciesSearch';
 
 /**
  * How big the add-to-team modal is, and how the results list fits inside it.
@@ -81,7 +81,7 @@ describe('SpeciesSearch — fitting the list to the room it has', () => {
     // The invariant the whole thing rests on: rows past `listHeight` are never
     // mounted, so a taller box would end in blank space.
     const c = open(<SpeciesSearch id="plain" value="" onChange={() => {}} />);
-    expect(parseFloat(scroller(c).style.maxHeight)).toBeLessThanOrEqual(420);
+    expect(parseFloat(scroller(c).style.maxHeight)).toBeLessThanOrEqual(LIST_H);
   });
 
   it('takes the room below the field when there is room', () => {
@@ -108,11 +108,11 @@ describe('SpeciesSearch — fitting the list to the room it has', () => {
   });
 
   it('keeps a usable list rather than shrinking to nothing', () => {
-    // Squeezed from both sides there is no good answer; three rows and an
-    // overhang beats a two-row slot.
+    // Squeezed from both sides there is no good answer; a row and a half of
+    // tiles and an overhang beats a sliver of a board.
     place(80, 120, 200);
     const c = open(<SpeciesSearch id="squeezed" value="" onChange={() => {}} listHeight={420} />);
-    expect(parseFloat(scroller(c).style.maxHeight)).toBe(52 * 3);
+    expect(parseFloat(scroller(c).style.maxHeight)).toBe(MIN_LIST_H);
   });
 
   it('asks for exactly the room the panel has, and no more', () => {

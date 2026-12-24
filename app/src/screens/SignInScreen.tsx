@@ -21,16 +21,19 @@ import { FRIEND_CODE_HINT, myFriendCode, normalizeFriendCode, saveFriendCode } f
  * birth rather than "are you 13?", which only ever collects the answer it
  * telegraphs.
  *
- * **Except in front of the provider button, where it is asked every time.**
- * Before the redirect nothing can tell a Discord sign-in from a Discord
- * signup, and the redirect itself creates the account: Supabase writes a
- * confirmed `auth.users` row holding Discord's email, name and avatar the
- * moment it returns, and signing out afterwards removes none of it. So an
- * under-{@link MINIMUM_AGE} has to be stopped before Discord is reached, not
- * after. It is not remembered as passed: a device one person cleared would
- * wave the next one through. The answer rides the redirect in
- * `sessionStorage` only to prefill the complete-your-profile form, which asks
- * again and is the one that records it.
+ * **The provider button follows the tab it is on.** On Sign in it goes
+ * straight to Discord and asks nothing: that is a returning trainer, and
+ * asking them their age every time is the friction this screen exists to
+ * avoid. On Create account it asks the date of birth first, so a newcomer who
+ * says they are under {@link MINIMUM_AGE} never reaches Discord. A newcomer
+ * who uses the Sign in tab's button anyway is still asked, on the
+ * complete-your-profile form, before any profile exists; an answer under the
+ * minimum there writes nothing and signs the session out. What that path
+ * cannot undo is the `auth.users` row Supabase writes when Discord returns
+ * (Discord's email, name and avatar) — accepted deliberately in exchange for
+ * not asking every returning Discord user. The date from the Create account
+ * step rides the redirect in `sessionStorage` only to prefill that form, which
+ * asks again and is the one that records it.
  *
  * **A signed-in account with no profile is an ordinary state, not an error.**
  * Two paths reach it: a display_name taken between signup and confirmation (the
@@ -361,18 +364,28 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
     if (error) setMessage(error.message);
   }
 
-  /** The provider button only opens the age step; this is what leaves for Discord. */
-  async function continueWithProvider(e: FormEvent) {
-    e.preventDefault();
-    const birthDate = checkAge(providerDraft);
-    if (!birthDate) return;
-    setProviderDate(birthDate);
+  async function leaveForProvider() {
     setMessage('');
     const { error } = await supabase.auth.signInWithOAuth({
       provider: OAUTH_PROVIDER,
       options: { redirectTo: window.location.origin },
     });
     if (error) setMessage(error.message);
+  }
+
+  /** Sign in tab: a returning trainer, so straight to Discord with nothing asked. */
+  async function signInWithProvider() {
+    setProviderDate(null);
+    await leaveForProvider();
+  }
+
+  /** Create account tab: the button only opens the age step; this is what leaves for Discord. */
+  async function continueWithProvider(e: FormEvent) {
+    e.preventDefault();
+    const birthDate = checkAge(providerDraft);
+    if (!birthDate) return;
+    setProviderDate(birthDate);
+    await leaveForProvider();
   }
 
   async function completeProfile(e: FormEvent) {
@@ -806,17 +819,24 @@ export function SignInScreen({ now = new Date() }: { now?: Date }) {
           </form>
         )}
 
-        {/* The provider button can create an account on its way back, so it sits
-            behind the age question on both tabs, and a refusal closes it on
-            both. An existing email account can still sign in. */}
-        {refused ? (
-          mode === 'signin' && (
-            <p className="account-note">
-              A date of birth under {MINIMUM_AGE} was given on this device, so {OAUTH_LABEL}, which can
-              create an account, is closed here. An account that uses email can still sign in above.
-            </p>
-          )
-        ) : askingProvider ? (
+        {/* On Sign in the provider button goes straight to Discord: a returning
+            trainer is never asked their age. On Create account it sits behind
+            the age question, and a refusal on this device closes it there. */}
+        {mode === 'signin' ? (
+          <div className="account-oauth">
+            <span className="acct-divider">
+              <span>or</span>
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary acct-provider"
+              onClick={() => void signInWithProvider()}
+            >
+              Continue with {OAUTH_LABEL}
+              <span className="acct-provider-arrow" aria-hidden="true">→</span>
+            </button>
+          </div>
+        ) : refused ? null : askingProvider ? (
           <form className="account-form account-oauth" onSubmit={continueWithProvider} key="provider">
             <span className="acct-divider">
               <span>{OAUTH_LABEL}</span>

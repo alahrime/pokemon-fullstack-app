@@ -14,6 +14,7 @@ import { SegButton, SegGroup } from '../components/Seg';
 import { SpeciesSearch } from '../components/SpeciesSearch';
 import { lookupPair, type PairLookup } from '../lib/pairLookup';
 import { downloadCsv, stamp } from '../lib/exportData';
+import { SearchField } from '../components/SearchField';
 
 /**
  * Cores: which pairs actually hold each other up, and why.
@@ -397,10 +398,10 @@ export function CoresScreen() {
 
         {tab === 'cores' && (
           <div className="flex items-center gap-3 mt-3 mr-0 mb-0 ml-0 flex-wrap">
-            <input
-              className="input max-w-55"
+            <SearchField
+              className="w-55 max-w-full"
               value={filter}
-              onChange={(e) => setFilter(e.target.value)}
+              onValueChange={setFilter}
               placeholder="Filter by name…"
               aria-label="Filter cores by name"
             />

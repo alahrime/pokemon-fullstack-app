@@ -8,6 +8,7 @@ import { openDm, resolveDisplayNames, searchProfilesByName } from '../lib/channe
 import { listMyRecords, type RecordRow } from '../lib/records';
 import { useChatDockRequest } from '../state/ChatDockContext';
 import { FriendCard } from '../components/FriendCard';
+import { SearchField, SearchSubmit } from '../components/SearchField';
 import { MiniTeam, TrainerAvatar, TrainerChips, useProfiles } from '../components/TrainerBits';
 import { confirmDialog } from '../components/ConfirmDialog';
 import { opponentFriendCode } from '../lib/matchmaking';
@@ -283,18 +284,19 @@ export function FriendsScreen() {
       <form className="panel" onSubmit={(e) => void runSearch(e)}>
         <div className="hud-label">Find a trainer</div>
         <div className="friend-search-row">
-          <input
+          <SearchField
             id="friend-search"
-            className="input"
             type="text"
             placeholder="Search by display name"
             aria-label="Search by display name"
             value={term}
-            onChange={(e) => setTerm(e.target.value)}
+            onValueChange={setTerm}
+            action={
+              <SearchSubmit busy={searchBusy} disabled={searchBusy || !term.trim()}>
+                {searchBusy ? 'Searching…' : 'Search'}
+              </SearchSubmit>
+            }
           />
-          <button type="submit" className="btn" disabled={searchBusy || !term.trim()}>
-            {searchBusy ? 'Searching…' : 'Search'}
-          </button>
         </div>
         {searchError && (
           <p className="friend-notice" role="alert">

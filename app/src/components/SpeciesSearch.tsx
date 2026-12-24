@@ -24,23 +24,49 @@ import { TypeIcon } from './TypeBadge';
 const RESULT_LIMIT = 250;
 
 /**
- * Windowing constants.
+ * Windowing constants for the results grid.
  *
- * Every row is exactly ROW_H tall — same sprite size, same single line of text
- * — which is what makes the simple version of this correct. A variable-height
- * list would need measurement; this one does not, so the whole thing is two
- * numbers and a slice.
+ * Results are tiles in a grid whose column count follows the panel's width,
+ * so the window is arithmetic over *rows*: every grid row is exactly ROW_PITCH
+ * tall (a TILE_H tile and a TILE_GAP below it), and the slice rendered is
+ * whole rows times the column count. A tile that grew by a pixel would
+ * desynchronise the scrollbar from the list, so the heights are set from these
+ * constants rather than left to the stylesheet.
  *
  * OVERSCAN rows are rendered beyond each edge so a fast scroll or a held arrow
  * key does not reach blank space before React re-renders.
  */
-const ROW_H = 52;
-const LIST_H = 420;
-const OVERSCAN = 6;
+export const TILE_H = 128;
+export const TILE_GAP = 8;
+export const ROW_PITCH = TILE_H + TILE_GAP;
+/** Inset of the grid inside its scroll box, on every side. */
+export const GRID_PAD = 10;
+/** Narrowest a tile may be before the grid drops a column. */
+const TILE_MIN_W = 112;
+/** The brief: up to ten across. Past that the panel just grows margins. */
+const MAX_COLS = 10;
+/** Below three across a grid stops being one; tiles shrink instead. */
+const MIN_COLS = 3;
+/** Ten tiles at their minimum plus gaps and inset, rounded up. */
+const PANEL_MAX_W = MAX_COLS * (TILE_MIN_W + 8) + 2 * GRID_PAD + 20;
+/** Room kept between the panel and the window's (or clip box's) side edges. */
+const PANEL_EDGE_GAP = 12;
+/** Four full rows: the default view is a 3–4 × 8–10 board of 24–40 tiles. */
+export const LIST_H = GRID_PAD * 2 + ROW_PITCH * 4 - TILE_GAP;
+const OVERSCAN = 2;
 /** Breathing room between the bottom of the list and the bottom of the window. */
 const LIST_EDGE_GAP = 16;
-/** Three rows. Below this the list stops being usable, so it overhangs instead. */
-const MIN_LIST_H = ROW_H * 3;
+/** A row and a half. Below this the grid stops being usable, so it overhangs instead. */
+export const MIN_LIST_H = GRID_PAD + Math.round(ROW_PITCH * 1.5);
+/**
+ * How long the opening stagger may run before tiles are left still: the
+ * longest delay plus the tile animation (--dur-4, 460ms) and a frame of
+ * slack. A flat 700ms removed the class while the last row was mid-fade, and
+ * it snapped to full opacity (measured: tile 29 at 0.5, tile 36 at 0).
+ */
+const STAGGER_MS = 14;
+const STAGGER_CAP = 36;
+const ENTER_MS = STAGGER_CAP * STAGGER_MS + 460 + 60;
 const DEBOUNCE_MS = 120;
 
 /**
@@ -104,6 +130,31 @@ function highlight(name: string, query: string) {
       {name.slice(at + q.length)}
     </>
   );
+}
+
+/**
+ * The ordered results for a query. Pure, so the Enter handler can run it on
+ * the text as typed when the debounce has not caught up yet.
+ */
+function rankResults(raw: string, pool: RosterEntry[], defaults: RosterEntry[]): RosterEntry[] {
+  const q = raw.trim().toLowerCase();
+  if (!q) return defaults;
+  const term = compileQuery(q, SPECIES);
+  if (!term) return defaults;
+
+  // Filter by the query, then order by name relevance where the query reads
+  // as a name and by league rank otherwise. A structural query ("water",
+  // "@counter") has no meaningful name score, so ranking it by how well the
+  // text matched would be noise — what you want there is the best matches
+  // first.
+  const scored: { e: RosterEntry; s: number; r: number }[] = [];
+  for (const e of pool) {
+    if (!term(e.species)) continue;
+    const nameScore = score(e, q);
+    scored.push({ e, s: nameScore >= 0 ? nameScore : 9, r: bestRankOf(e) });
+  }
+  scored.sort((a, b) => a.s - b.s || a.r - b.r || a.e.species.dex - b.e.species.dex || a.e.name.localeCompare(b.e.name));
+  return scored.slice(0, RESULT_LIMIT).map((x) => x.e);
 }
 
 export function SpeciesSearch({
@@ -230,36 +281,69 @@ export function SpeciesSearch({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pool, shuffleKey]);
 
-  const results = useMemo(() => {
-    const q = debounced.trim().toLowerCase();
-    if (!q) return defaults;
-    const term = compileQuery(q, SPECIES);
-    if (!term) return defaults;
+  const results = useMemo(() => rankResults(debounced, pool, defaults), [debounced, pool, defaults]);
+  /**
+   * The highlighted index, clamped to what exists. The stored index can run
+   * past the list: an arrow pressed during the debounce steps through the old
+   * 250-tile draw, and then the query lands with one match. Unclamped, the
+   * cursor sat over empty space and Enter did nothing despite a single hit.
+   * -1 when there are no results, so nothing reads as active.
+   */
+  const active = results.length ? Math.min(Math.max(activeIndex, 0), results.length - 1) : -1;
 
-    // Filter by the query, then order by name relevance where the query reads
-    // as a name and by league rank otherwise. A structural query ("water",
-    // "@counter") has no meaningful name score, so ranking it by how well the
-    // text matched would be noise — what you want there is the best matches
-    // first.
-    const scored: { e: RosterEntry; s: number; r: number }[] = [];
-    for (const e of pool) {
-      if (!term(e.species)) continue;
-      const nameScore = score(e, q);
-      scored.push({ e, s: nameScore >= 0 ? nameScore : 9, r: bestRankOf(e) });
-    }
-    scored.sort((a, b) => a.s - b.s || a.r - b.r || a.e.species.dex - b.e.species.dex || a.e.name.localeCompare(b.e.name));
-    return scored.slice(0, RESULT_LIMIT).map((x) => x.e);
-  }, [debounced, pool, defaults]);
+  /**
+   * The panel's footprint across the page: how wide it is, where it sits
+   * relative to the field, and so how many tiles fit in a row.
+   *
+   * The field is often narrow (a nav box, one of a pair) while ten tiles want
+   * ~1200px, so the panel is not tied to the field's width. It is centred on
+   * the field and then clamped inside the window — or inside the nearest
+   * clipping ancestor, the add-to-team modal being the case that matters —
+   * so it never hangs off either side. Measured in the fit effect below,
+   * alongside the vertical fit, from the same anchor.
+   */
+  const [panel, setPanel] = useState<{ left: number; width: number; cols: number }>(() => ({
+    left: 0,
+    width: PANEL_MAX_W,
+    cols: MAX_COLS,
+  }));
+  const cols = panel.cols;
+  const rowCount = Math.ceil(results.length / cols);
 
   // Only the rows on screen are rendered. "water" matches 153 species and the
-  // box shows twelve, so the other 141 were mounting three images each purely
-  // to be scrolled past. Rows are a fixed height, so the window is arithmetic
+  // board shows forty, so the rest were mounting three images each purely to
+  // be scrolled past. Grid rows are a fixed pitch, so the window is arithmetic
   // rather than measurement, and the scrollbar stays honest because the list
   // keeps its full height in padding.
   const [scrollTop, setScrollTop] = useState(0);
-  const first = Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN);
-  const last = Math.min(results.length, Math.ceil((scrollTop + listHeight) / ROW_H) + OVERSCAN);
+  const firstRow = Math.max(0, Math.floor((scrollTop - GRID_PAD) / ROW_PITCH) - OVERSCAN);
+  const lastRow = Math.min(rowCount, Math.ceil((scrollTop + listHeight) / ROW_PITCH) + OVERSCAN);
+  const first = firstRow * cols;
+  const last = Math.min(results.length, lastRow * cols);
   const windowed = results.slice(first, last);
+
+  /**
+   * Whether tiles should play their entrance.
+   *
+   * On for a moment after the box opens or the results change, then off —
+   * otherwise every row mounted by scrolling would replay it, and the board
+   * would shimmer on every wheel tick. Animation fires on a state change and
+   * rests; it never idles.
+   */
+  const [entering, setEntering] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    setEntering(true);
+    const t = window.setTimeout(() => setEntering(false), ENTER_MS);
+    return () => window.clearTimeout(t);
+  }, [open, results]);
+
+  /**
+   * Left/Right drive the board only once Up/Down have taken you into it.
+   * Before that they belong to the text — fixing a typo in "azumarlil" must
+   * move the caret, not the highlight. Typing hands them back.
+   */
+  const [onBoard, setOnBoard] = useState(false);
 
   /**
    * Which held-out species this query was reaching for, if any.
@@ -287,7 +371,11 @@ export function SpeciesSearch({
   useLayoutEffect(() => {
     setScrollTop(0);
     if (listRef.current) listRef.current.scrollTop = 0;
-  }, [debounced]);
+    // Also on each opening and each redraw. The list remounts at DOM
+    // scrollTop 0, but this state kept the old offset, so a board reopened
+    // after scrolling rendered rows ~11 onward into a viewport showing row 0:
+    // a blank board, with the active option not in the DOM.
+  }, [debounced, open, shuffleKey]);
 
   // Keep the highlighted row in view when arrowing through a long list.
   // Computed from the index rather than found in the DOM: the element may not
@@ -295,10 +383,15 @@ export function SpeciesSearch({
   useEffect(() => {
     const el = listRef.current;
     if (!el) return;
-    const top = activeIndex * ROW_H;
+    if (active < 0) return;
+    const row = Math.floor(active / cols);
+    // The first and last rows bring the grid's inset with them, so arrowing
+    // to either end shows the edge rather than stopping a few px short.
+    const top = row === 0 ? 0 : GRID_PAD + row * ROW_PITCH;
+    const bottom = GRID_PAD + row * ROW_PITCH + TILE_H + (row === rowCount - 1 ? GRID_PAD : TILE_GAP);
     let next = el.scrollTop;
     if (top < next) next = top;
-    else if (top + ROW_H > next + el.clientHeight) next = top + ROW_H - el.clientHeight;
+    else if (bottom > next + el.clientHeight) next = bottom - el.clientHeight;
     if (next === el.scrollTop) return;
     el.scrollTop = next;
     // Update the window here rather than waiting for the scroll event to come
@@ -306,7 +399,8 @@ export function SpeciesSearch({
     // the active row scrolled into view without ever being rendered — the
     // listbox reported an active option that was not in the DOM.
     setScrollTop(next);
-  }, [activeIndex]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, cols]);
 
   /**
    * The list, fitted to the room actually below it.
@@ -353,9 +447,32 @@ export function SpeciesSearch({
       // way to show a list underneath it — at 1280x560 the team picker had
       // 63px of room and hung 95px below the fold. Open upward instead, which
       // is what every other combobox does and what the space allows.
-      const flip = below < MIN_LIST_H && above > below;
+      // A board wants rows, not just a sliver: when the full board does not
+      // fit below and the room above holds at least one more row of it, open
+      // upward. The landing hero sits low enough that downward gave two rows
+      // of a four-row board with five hundred px free above it.
+      const flip = (below < MIN_LIST_H && above > below) || (below < listHeight && above - below >= ROW_PITCH);
       setDropUp(flip);
       setBoxH(Math.max(MIN_LIST_H, Math.min(listHeight, flip ? above : below)));
+
+      // Across: centred on the field, clamped inside the same boundary.
+      const minX = Math.max(cb ? cb.left : 0, 0) + PANEL_EDGE_GAP;
+      const maxX = Math.min(cb ? cb.right : Infinity, window.innerWidth) - PANEL_EDGE_GAP;
+      const room = Math.max(0, maxX - minX);
+      const width = Math.max(Math.min(PANEL_MAX_W, room), Math.min(r.width, room));
+      const centred = r.left + r.width / 2 - width / 2;
+      const x = Math.min(Math.max(centred, minX), Math.max(minX, maxX - width));
+      // Columns from the width the tiles actually get: the panel less its
+      // inset, its border and a scrollbar's worth that may or may not appear.
+      const inner = width - GRID_PAD * 2 - 2 - 12;
+      const fitCols = Math.floor((inner + TILE_GAP) / (TILE_MIN_W + TILE_GAP));
+      const nextCols = Math.min(MAX_COLS, Math.max(MIN_COLS, fitCols));
+      const left = Math.round(x - r.left);
+      setPanel((p) =>
+        p.left === left && p.width === Math.round(width) && p.cols === nextCols
+          ? p
+          : { left, width: Math.round(width), cols: nextCols },
+      );
     };
     fit();
     // Again after the browser has settled. Opening the box can move the field
@@ -402,11 +519,15 @@ export function SpeciesSearch({
         aria-controls={listboxId}
         aria-autocomplete="list"
         aria-label={placeholder}
-        aria-activedescendant={open && results[activeIndex] ? `${id}-opt-${results[activeIndex].ref}` : undefined}
+        // Only while that option is mounted. A wheel scroll moves the window
+        // without moving the highlight, and an id that references nothing
+        // leaves a screen reader with no active option at all.
+        aria-activedescendant={open && active >= first && active < last ? `${id}-opt-${results[active].ref}` : undefined}
         placeholder={placeholder}
         value={text}
         onFocus={() => {
           setOpen(true);
+          setOnBoard(false);
           setActiveIndex(0);
           setShuffleKey((k) => k + 1);
           inputRef.current?.select();
@@ -414,19 +535,50 @@ export function SpeciesSearch({
         onChange={(e) => {
           setText(e.target.value);
           setOpen(true);
+          setOnBoard(false);
           setActiveIndex(0);
         }}
         onKeyDown={(e) => {
+          // Mid-composition (IME) the keys belong to the input method: Enter
+          // confirms a candidate and the arrows move through them.
+          if (e.nativeEvent.isComposing) return;
+          // A grid, so Up/Down step a whole row. Down from a short last row
+          // lands on the final tile rather than doing nothing. Steps start from
+          // the clamped index, never from a stale one past the list's end.
           if (e.key === 'ArrowDown') {
             e.preventDefault();
-            setOpen(true);
-            setActiveIndex((i) => Math.min(results.length - 1, i + 1));
+            if (!open) {
+              // Reopening after Escape starts at the top, not where it left off.
+              setOpen(true);
+              setOnBoard(true);
+              setActiveIndex(0);
+              return;
+            }
+            if (results.length === 0) return;
+            setOnBoard(true);
+            setActiveIndex(Math.min(results.length - 1, active + cols));
           } else if (e.key === 'ArrowUp') {
             e.preventDefault();
-            setActiveIndex((i) => Math.max(0, i - 1));
+            if (results.length === 0) return;
+            setOnBoard(true);
+            setActiveIndex(active - cols >= 0 ? active - cols : 0);
+          } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && open && onBoard && results.length > 0) {
+            e.preventDefault();
+            const step = e.key === 'ArrowRight' ? 1 : -1;
+            setActiveIndex(Math.min(results.length - 1, Math.max(0, active + step)));
           } else if (e.key === 'Enter') {
             e.preventDefault();
-            if (open && results[activeIndex]) commit(results[activeIndex].ref);
+            if (!open) return;
+            // The board can lag the text by the debounce. Enter on a query
+            // typed or pasted in the last 120ms used to commit the first tile
+            // of the *previous* list — a random species — so rank what was
+            // actually typed, and take its best match.
+            if (text !== debounced) {
+              const fresh = rankResults(text, pool, defaults);
+              if (fresh[0]) commit(fresh[0].ref);
+              return;
+            }
+            if (active >= 0) commit(results[active].ref);
           } else if (e.key === 'Escape') {
             // Escape dismisses the list first. Left to propagate it also reached the Escape listener of a dialog
             // around the box and closed the whole dialog, build and all, while the list was still up.
@@ -455,13 +607,24 @@ export function SpeciesSearch({
       {open && (results.length > 0 || debounced.trim().length > 0) && (
         // A press anywhere on the panel (its scrollbar, the padding between rows, the empty-result note) must not
         // blur the input: blur closes the list, which dropped it under the cursor before a pick was made.
-        <div className={`search-dropdown${dropUp ? ' is-up' : ''}`} onMouseDown={(e) => e.preventDefault()}>
-        {/* A readout of what the list is: how many matched, or that an empty
+        <div
+          // A named container: tiles and the status strip adapt to the board's own
+          // width, which is what they live in, rather than to the window's — the
+          // add-to-team modal is a narrow board inside a wide window.
+          // (Kept apart from the interpolation: glued to `${…}` the class is not
+          // a token Tailwind's scanner recognises, and silently never generates.)
+          className={`search-dropdown @container/board ${dropUp ? 'is-up' : ''}`.trim()}
+          onMouseDown={(e) => e.preventDefault()}
+          // Its own width and offset, not the field's: see `panel` above.
+          style={{ left: panel.left, width: panel.width, right: 'auto' }}
+        >
+        {/* A readout of what the board is: how many matched, or that an empty
             box is a random draw. Keyboard hints ride on the right (hidden on
             touch, where there are no keys). Its height is panel chrome, which
             the fit above measures rather than assumes. */}
         <div className="search-status" aria-hidden>
           <span className="search-status-count numeric">
+            <span className="search-status-led" />
             {debounced.trim() ? (
               <>
                 <b>{results.length}</b>
@@ -470,86 +633,145 @@ export function SpeciesSearch({
             ) : (
               <>random draw · <b>{results.length}</b></>
             )}
+            <span className="search-status-grid @max-[520px]/board:hidden">
+              {cols}×{Math.max(1, Math.min(rowCount, Math.floor((boxH - GRID_PAD + TILE_GAP) / ROW_PITCH)))} view
+            </span>
           </span>
-          <span className="search-status-keys">
-            <kbd>↑↓</kbd> move <kbd>↵</kbd> pick <kbd>esc</kbd> close
+          <span className="search-status-keys @max-[640px]/board:hidden">
+            <kbd>↑↓</kbd>
+            <kbd>←→</kbd> move <kbd>↵</kbd> pick <kbd>esc</kbd> close
           </span>
         </div>
         {/* The scroll box is this wrapper, not the list. Padding on the list
             would sit outside its own max-height and the box would grow to the
-            full 5,500px instead of clipping at `listHeight`. */}
+            full height of every row instead of clipping at `listHeight`. */}
         <div
           ref={listRef}
           onScroll={(e) => setScrollTop((e.target as HTMLDivElement).scrollTop)}
           className="search-scroll"
           style={{ maxHeight: boxH, overflowY: 'auto' }}
         >
-        {/* One highlight that travels between rows instead of a background
-            switched off one row and on to the next. Positioned from the index
-            by the same ROW_H arithmetic as the windowing, so it is right for
-            rows not yet rendered too. */}
+        {/* One highlight that glides between tiles instead of a background
+            switched off one tile and on to the next. Placed from the index by
+            the same pitch arithmetic as the windowing, so it is right for
+            tiles not yet rendered too; its width is a share of the row in CSS,
+            so the column step is a multiple of its own width plus the gap. */}
         {results.length > 0 && (
           <span
             className="search-cursor"
             aria-hidden
-            style={{ height: ROW_H, transform: `translateY(${activeIndex * ROW_H}px)` }}
+            style={{
+              height: TILE_H,
+              ['--cols' as string]: cols,
+              transform: `translate(calc(${Math.max(active, 0) % cols} * (100% + ${TILE_GAP}px)), ${
+                GRID_PAD + Math.floor(Math.max(active, 0) / cols) * ROW_PITCH
+              }px)`,
+            }}
           />
         )}
+        {/* One sweep across the board each time the result set changes. */}
+        <span key={`${debounced}|${shuffleKey}`} className="search-sweep" aria-hidden />
         <ul
           id={listboxId}
           role="listbox"
-          className="search-listbox"
+          className={`search-listbox search-grid${entering ? ' is-entering' : ''}`}
           // The rows not rendered still occupy their space, so the scrollbar
-          // and scroll position match the full result set.
+          // and scroll position match the full result set. The trailing gap
+          // of the last row stands in for part of the bottom inset.
           style={{
-            paddingTop: first * ROW_H,
-            paddingBottom: Math.max(0, (results.length - last) * ROW_H),
+            ['--cols' as string]: cols,
+            gridAutoRows: ROW_PITCH,
+            columnGap: TILE_GAP,
+            paddingTop: GRID_PAD + firstRow * ROW_PITCH,
+            paddingBottom: GRID_PAD - TILE_GAP + Math.max(0, rowCount - lastRow) * ROW_PITCH,
+            paddingLeft: GRID_PAD,
+            paddingRight: GRID_PAD,
           }}
         >
           {windowed.map((r, wi) => {
             const i = first + wi;
             const rank = bestRankOf(r);
+            const [t1, t2 = t1] = r.species.types;
             return (
             <li
               key={r.ref}
               id={`${id}-opt-${r.ref}`}
               role="option"
-              aria-selected={i === activeIndex}
+              aria-selected={i === active}
+              // Named name-first. The tile reads dex and rank before the name,
+              // so left to its text a screen reader would open on "#0227".
+              aria-label={`${r.name}, ${r.species.types.join(' / ')}${rank !== Number.MAX_SAFE_INTEGER ? `, rank ${rank}` : ''}, #${r.species.dex}`}
               onMouseDown={(e) => {
                 e.preventDefault();
                 commit(r.ref);
               }}
               onMouseEnter={() => setActiveIndex(i)}
-              className={`search-row${i === activeIndex ? ' is-active' : ''}`}
-              // The one value that must agree with the windowing arithmetic
-              // above, so it is set from the same constant rather than left to
-              // drift in a stylesheet.
-              style={{ height: ROW_H }}
+              className={`group/tile search-row search-tile${i === active ? ' is-active' : ''}${r.shadow ? ' is-shadow' : ''}`}
+              // Height is the one value that must agree with the windowing
+              // arithmetic, so it comes from the same constant. The stagger
+              // runs along the reading order, capped so a long board does not
+              // keep you waiting for its last row.
+              style={{
+                height: TILE_H,
+                ['--t1' as string]: `var(--type-${t1}, var(--color-accent))`,
+                ['--t2' as string]: `var(--type-${t2}, var(--color-accent))`,
+                ['--stagger' as string]: `${Math.min(wi, STAGGER_CAP) * STAGGER_MS}ms`,
+              }}
             >
-              <span className="flex-none grid place-items-center w-[38px] h-[38px]">
-                <Sprite sprite={r.species.sprite} dex={r.species.dex} size={38} shadow={r.shadow} />
+              <span className="search-tile-head">
+                {/* The Pokédex number, which is what a bare # should mean. */}
+                <span className="numeric search-row-dex">{String(r.species.dex).padStart(4, '0')}</span>
+                {/* Best rank in any league, labelled so it cannot be read as
+                    a second dex number. */}
+                {rank !== Number.MAX_SAFE_INTEGER && (
+                  <span className="numeric search-row-rank">
+                    {/* The label goes first when tiles get narrow; the chip's
+                        tint still separates it from the dex number. */}
+                    <i className="@max-[560px]/board:hidden">rk</i>
+                    {rank}
+                  </span>
+                )}
               </span>
-              <span className="flex-1 min-w-0 flex flex-col gap-0.5">
-                <span className="search-row-name">{highlight(r.name, debounced)}</span>
-                {/* Typing is the fastest way to tell near-identical forms apart
-                    while scanning; icons carry it without stealing name width. */}
-                <span className="search-row-meta">
-                  {r.species.types.map((t) => (
-                    <TypeIcon key={t} type={t} size={13} />
-                  ))}
-                  {/* Best rank in any league, labelled. It used to sit bare on
-                      the right as "#42", which reads as a Pokédex number and is
-                      not one — two different numbers wearing the same hash. */}
-                  {rank !== Number.MAX_SAFE_INTEGER && (
-                    <span className="numeric search-row-rank">
-                      <i>rank</i>{rank}
-                    </span>
-                  )}
-                </span>
+              <span className="search-tile-art">
+                <span className="search-tile-halo" aria-hidden />
+                <Sprite
+                  sprite={r.species.sprite}
+                  dex={r.species.dex}
+                  size={54}
+                  shadow={r.shadow}
+                  className="search-tile-sprite"
+                />
               </span>
-              {/* The Pokédex number, which is what a bare # should mean. */}
-              <span className="numeric search-row-dex">
-                {String(r.species.dex).padStart(4, '0')}
+              {/* Base name, then the form on a line of its own. The form is what
+                  tells near-identical tiles apart — Gourgeist (Average) from
+                  (Small), a Shadow from its base — and on one ellipsised line
+                  it was the first thing cut. The text stays the full name, so
+                  a search for it still reads as one string. */}
+              <span className="search-row-name group-aria-selected/tile:text-ink" title={r.name}>
+                {(() => {
+                  const m = /^(.*?) (\(.+\))$/.exec(r.name);
+                  if (!m) return <span className="search-row-base">{highlight(r.name, debounced)}</span>;
+                  return (
+                    <>
+                      <span className="search-row-base">{highlight(m[1], debounced)}</span>
+                      <span className="search-row-form"> {highlight(m[2], debounced)}</span>
+                    </>
+                  );
+                })()}
+              </span>
+              {/* Typing is the fastest way to tell near-identical forms apart
+                  while scanning; icons carry it without stealing name width. */}
+              <span className="search-row-meta">
+                {r.species.types.map((t, ti) => (
+                  <span
+                    key={t}
+                    // Chips pop on engage, the second a beat after the first.
+                    className="search-tile-type transition-transform duration-(--dur-2) ease-spring delay-(--chip-delay) group-aria-selected/tile:-translate-y-px group-aria-selected/tile:scale-110 motion-reduce:transition-none motion-reduce:group-aria-selected/tile:translate-none motion-reduce:group-aria-selected/tile:scale-none"
+                    style={{ ['--type' as string]: `var(--type-${t})`, ['--chip-delay' as string]: `${ti * 40}ms` }}
+                  >
+                    <TypeIcon type={t} size={14} />
+                  </span>
+                ))}
               </span>
             </li>
             );

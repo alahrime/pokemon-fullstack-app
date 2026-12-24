@@ -746,6 +746,12 @@ input[type='range'] { accent-color: var(--color-accent); }
    grew past it and then silently drifted. */
 .move-tile {
   position: relative;
+  /* The equipped sheen (::after) travels to translateX(120%). The chamfer's
+     clip-path hides it but does not stop it counting toward scroll overflow,
+     so the page grew sideways by up to 337px whenever it re-laid out mid-sweep.
+     clip, not hidden: it adds no scroll container, and nothing outside the
+     clip-path was visible anyway. */
+  overflow: clip;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -1586,8 +1592,7 @@ textarea.input { min-height: 90px; resize: vertical; }
    when the label goes from "Fast moves" to the longer "Charge moves". */
 .mv-kind { width: min(232px, 100%); }
 .mv-search { flex: 1 1 320px; }
-.mv-search-field { position: relative; display: block; }
-.mv-search-field .input { width: 100%; padding-left: var(--field-pad, 34px); }
+/* The field itself is <SearchField>: its geometry and lock-on live there. */
 /* The kind picker. A native <select> draws its expanded list in the operating
    system's own chrome — a white menu no stylesheet here can reach — so this is
    a listbox in the app's overlay language instead. */
@@ -1935,13 +1940,6 @@ textarea.input { min-height: 90px; resize: vertical; }
 }
 .chip-btn.move-chip.is-active::before { background: var(--move-tint); opacity: 1; height: 3px; }
 
-.move-picker-row.move-chip { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--move-tint) 70%, transparent); }
-.move-picker-row.move-chip:hover { background: color-mix(in srgb, var(--move-tint) 14%, transparent); }
-.move-picker-row.move-chip.is-active {
-  background: color-mix(in srgb, var(--move-tint) 28%, transparent);
-  box-shadow: inset 3px 0 0 var(--move-tint);
-}
-
 .fs-trigger.move-chip {
   background: linear-gradient(160deg, color-mix(in srgb, var(--move-tint) 22%, var(--surface-2)), color-mix(in srgb, var(--move-tint) 8%, var(--surface-1)));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--move-tint) 60%, var(--rule-strong)), inset 3px 0 0 var(--move-tint);
@@ -2196,9 +2194,22 @@ textarea.input { min-height: 90px; resize: vertical; }
   .search-help { column-count: 1; }
 }
 
-/* Move picker: overlays the panel instead of growing it, so browsing 152
-   Smeargle moves never moves the content underneath. */
-.move-picker { position: relative; margin-top: 4px; }
+/* ── Move picker ───────────────────────────────────────────────────────────
+   Overlays the panel instead of growing it, so browsing 152 Smeargle moves
+   never moves the content underneath. Opened, it is a readout in the species
+   search's language: a lit field, a status strip, and a board of chamfered
+   move tiles — column count from container queries on the panel (TSX), tint
+   from the move's type (--move-type, set by moveTypeStyle). Layout, lift and
+   the chamfer cut are utilities in MovePicker.tsx; the chrome that needs
+   pseudo-elements or several layered backgrounds lives here. Motion runs on
+   open and on approach only, on the --dur-* tokens, which reduced motion
+   collapses to zero. */
+.move-picker {
+  --fx: var(--color-accent);
+  --fx-ink: color-mix(in oklab, var(--fx) 40%, var(--color-text));
+  position: relative;
+  margin-top: 4px;
+}
 .move-picker-btn {
   width: 100%;
   display: flex;
@@ -2215,9 +2226,14 @@ textarea.input { min-height: 90px; resize: vertical; }
   background: transparent;
   border: var(--border-hairline) solid var(--rule-strong);
   clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  transition: color var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out), background var(--dur-2) var(--ease-out);
 }
 .move-picker-btn:hover,
-.move-picker-btn[aria-expanded='true'] { color: var(--color-accent); border-color: var(--color-accent); }
+.move-picker-btn[aria-expanded='true'] {
+  color: var(--fx-ink);
+  border-color: var(--fx);
+  background: color-mix(in srgb, var(--fx) 7%, transparent);
+}
 
 .move-picker-panel {
   position: absolute;
@@ -2228,38 +2244,261 @@ textarea.input { min-height: 90px; resize: vertical; }
   min-width: min(220px, 100%);
   padding: 7px;
   background: var(--surface-2);
-  border: var(--border-hairline) solid var(--color-accent);
-  box-shadow: 0 16px 40px rgb(0 0 0 / 0.55);
+  border: var(--border-hairline) solid color-mix(in srgb, var(--fx) 40%, var(--rule-strong));
+  box-shadow: var(--shadow-md), 0 0 26px -10px color-mix(in srgb, var(--fx) 60%, transparent);
 }
-.move-picker-input { width: 100%; height: 28px; font-size: var(--text-xs); }
-.move-picker-list {
-  list-style: none;
-  margin: 6px 0 0;
-  padding: 0;
-  max-height: 260px;
-  overflow-y: auto;
+/* The edge nearest the button is lit, so the panel reads as coming out of it. */
+.move-picker-panel::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  top: -1px;
+  height: 2px;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--fx), color-mix(in srgb, var(--fx) 0%, transparent));
 }
-.move-picker-row {
-  width: 100%;
+
+/* A rail draws along the field's foot while it has focus (--rail, set by a
+   has-[input:focus] utility on the wrapper). */
+.move-picker-field::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--fx), color-mix(in srgb, var(--fx) 0%, transparent));
+  transform: scaleX(var(--rail, 0));
+  transform-origin: left;
+  transition: transform var(--dur-4) var(--ease-out);
+}
+.move-picker-input { width: 100%; height: 30px; font-size: var(--text-xs); }
+
+.move-picker-status {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 4px 6px;
-  cursor: pointer;
-  text-align: left;
-  font-size: var(--text-xs);
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: 6px;
+  padding: 5px var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: color-mix(in oklab, var(--color-text) 72%, transparent);
+  background:
+    repeating-linear-gradient(90deg, var(--grid-line) 0 1px, transparent 1px 12px),
+    color-mix(in srgb, var(--fx) 5%, var(--surface-1));
+  border-block: var(--border-hairline) solid var(--rule-hairline);
+}
+.move-picker-status b { color: var(--fx-ink); font-weight: 800; }
+.move-picker-status-sub {
+  margin-left: 4px;
+  padding-left: 8px;
+  border-left: var(--border-hairline) solid var(--rule-hairline);
+}
+/* Lights once when the panel opens. */
+.move-picker-led {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  background: var(--fx);
+  box-shadow: 0 0 6px var(--fx);
+  clip-path: polygon(2px 0, 100% 0, 100% calc(100% - 2px), calc(100% - 2px) 100%, 0 100%, 0 2px);
+  animation: move-picker-led var(--dur-5) var(--ease-out) 1;
+}
+@keyframes move-picker-led { 0%, 40% { opacity: 0.2; } 20%, 60% { opacity: 1; } }
+.move-picker-keys { overflow: hidden; }
+.move-picker-keys kbd {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  padding: 1px 4px;
   color: var(--color-text);
-  background: transparent;
+  background: var(--surface-1);
+  border: var(--border-hairline) solid var(--rule-strong);
+  border-bottom-width: 2px;
+}
+
+.move-picker-scroll {
+  margin-top: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--fx) 45%, var(--rule-strong)) transparent;
+  /* A faint blueprint grid under the board, so the gaps read as a surface. */
+  background:
+    linear-gradient(var(--grid-line) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) 0 0 / 24px 24px;
+}
+
+/* ── Tiles ─────────────────────────────────────────────────────────────── */
+.move-picker-tile {
+  --tint: var(--move-type, var(--color-accent));
+  --tile-edge: color-mix(in srgb, var(--tint) 24%, var(--rule-hairline));
+  position: relative;
+  isolation: isolate;
+  cursor: pointer;
+  font-size: var(--text-xs);
+  color: color-mix(in oklab, var(--color-text) 86%, transparent);
   border: 0;
+  background:
+    linear-gradient(100deg, color-mix(in srgb, var(--tint) 12%, transparent), transparent 65%),
+    color-mix(in srgb, var(--surface-2) 70%, var(--surface-1));
+  /* The hairline is drawn inside the clip; a border would be cut at the
+     chamfered corners. The left rail is the move's type. */
+  box-shadow: inset 0 0 0 1px var(--tile-edge), inset 2px 0 0 color-mix(in srgb, var(--tint) 70%, transparent);
 }
-.move-picker-row:hover { background: color-mix(in srgb, var(--color-text) 9%, transparent); }
-.move-picker-row.is-active {
-  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
-  box-shadow: inset 2px 0 0 var(--color-accent);
+/* The rail along the foot: a stub at rest, full width when engaged. */
+.move-picker-tile::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--tint), color-mix(in srgb, var(--tint) 20%, transparent));
+  opacity: 0.5;
+  transform: scaleX(0.3);
+  transform-origin: left;
+  transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-2) var(--ease-out);
 }
-.move-picker-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.move-picker-stat { font-size: 10px; color: var(--text-faint); flex: none; }
+/* The chamfered corner gets a lit notch on approach. */
+.move-picker-tile::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 13px;
+  height: 13px;
+  background: linear-gradient(135deg, transparent 0 calc(50% - 1px), var(--tint) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
+  opacity: 0;
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+.move-picker-glyph {
+  background: color-mix(in srgb, var(--tint) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 40%, transparent);
+  transition: background var(--dur-2) var(--ease-out);
+}
+.move-picker-name { font-weight: 600; letter-spacing: -0.005em; transition: color var(--dur-1) var(--ease-out); }
+.move-picker-stats {
+  font-size: 10px;
+  color: var(--text-muted);
+  line-height: 1;
+}
+.move-picker-stats i {
+  margin-right: 3px;
+  font-style: normal;
+  font-family: var(--font-mono);
+  /* 9px floor and --text-muted: it labels a figure, so it is information,
+     and --text-faint is generated for 3:1 non-text contrast only. */
+  font-size: 9px;
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--text-muted) 55%, var(--color-text));
+}
+.move-picker-stats b { font-weight: 700; color: var(--color-text); }
+.move-picker-stab {
+  padding: 1px 4px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: var(--tracking-wide);
+  color: var(--fx-ink);
+  background: color-mix(in srgb, var(--fx) 12%, transparent);
+}
+/* Equipped mark: a radio pip for the one fast move, a check for charged. */
+.move-picker-mark {
+  width: 10px;
+  height: 10px;
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+  transition: background var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
+}
+.move-picker-tile[aria-selected='true'] .move-picker-mark {
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1px var(--tint), 0 0 6px color-mix(in srgb, var(--tint) 70%, transparent);
+}
+.move-picker-tile[aria-selected='true'] .move-picker-mark.is-check {
+  background:
+    linear-gradient(var(--surface-1), var(--surface-1)) 2px 5px / 2px 2px no-repeat,
+    linear-gradient(var(--surface-1), var(--surface-1)) 4px 6px / 2px 2px no-repeat,
+    linear-gradient(var(--surface-1), var(--surface-1)) 6px 3px / 2px 4px no-repeat,
+    var(--tint);
+}
+
+/* Equipped: lit fill and a full rail, whatever the cursor is doing. */
+.move-picker-tile[aria-selected='true'] {
+  --tile-edge: color-mix(in srgb, var(--tint) 60%, transparent);
+  color: var(--color-text);
+  background:
+    linear-gradient(100deg, color-mix(in srgb, var(--tint) 30%, transparent), color-mix(in srgb, var(--tint) 6%, transparent) 80%),
+    var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--tile-edge), inset 3px 0 0 var(--tint);
+}
+.move-picker-tile[aria-selected='true']::after { transform: scaleX(1); opacity: 0.8; }
+
+/* Engaged: hover, or the keyboard cursor sitting on it. */
+.move-picker-tile[data-cursor='true'] {
+  --tile-edge: color-mix(in srgb, var(--tint) 70%, transparent);
+  color: var(--color-text);
+  background:
+    linear-gradient(100deg, color-mix(in srgb, var(--tint) 24%, transparent), transparent 80%),
+    var(--surface-2);
+}
+.move-picker-tile[data-cursor='true']::after { transform: scaleX(1); opacity: 1; }
+.move-picker-tile[data-cursor='true']::before { opacity: 1; }
+.move-picker-tile[data-cursor='true'] .move-picker-glyph { background: color-mix(in srgb, var(--tint) 34%, transparent); }
+
+/* The gliding frame: one lit outline that travels between tiles, placed from
+   the engaged tile's own box (offsetLeft/Top/Width/Height), lifted with it,
+   brackets at the two corners the chamfer leaves square and a glow in the
+   tile's type. Fades out when nothing is engaged. */
+.move-picker-cursor {
+  --tint: var(--move-type, var(--fx));
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  margin-top: -2px; /* rides with the engaged tile's 2px lift */
+  pointer-events: none;
+  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+  background:
+    linear-gradient(var(--tint), var(--tint)) top right / 12px 2px no-repeat,
+    linear-gradient(var(--tint), var(--tint)) top right / 2px 12px no-repeat,
+    linear-gradient(var(--tint), var(--tint)) bottom left / 12px 2px no-repeat,
+    linear-gradient(var(--tint), var(--tint)) bottom left / 2px 12px no-repeat;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 60%, transparent), inset 0 0 22px -6px color-mix(in srgb, var(--tint) 60%, transparent);
+  transition:
+    translate var(--dur-3) var(--ease-out),
+    width var(--dur-3) var(--ease-out),
+    height var(--dur-3) var(--ease-out),
+    opacity var(--dur-2) var(--ease-out);
+}
+.move-picker-cursor[data-state='off'] { opacity: 0; transition: none; }
+
+/* Entrance: once per opening (data-state flips to idle after it), staggered
+   along the reading order and capped so a long list does not keep you
+   waiting. Filtering does not replay it. */
+.move-picker-grid[data-state='opening'] .move-picker-tile {
+  animation: move-picker-tile-in var(--dur-4) var(--ease-out) backwards;
+  animation-delay: var(--stagger, 0ms);
+}
+@keyframes move-picker-tile-in {
+  from { opacity: 0; translate: 0 6px; filter: blur(2px); }
+}
 .move-picker-empty { padding: 8px 6px; font-size: var(--text-xs); color: var(--text-faint); }
+
+@media (prefers-reduced-motion: reduce) {
+  .move-picker-tile,
+  .move-picker-tile::after,
+  .move-picker-tile::before,
+  .move-picker-cursor,
+  .move-picker-field::after { transition: none; }
+  .move-picker-cursor { margin-top: 0; }
+  .move-picker-grid[data-state='opening'] .move-picker-tile,
+  .move-picker-led { animation: none; }
+}
+:root[data-motion='off'] :is(.move-picker-grid .move-picker-tile, .move-picker-led) { animation: none; }
 
 /* Jump-to-rank-1 control sits in the Adjust roll header. */
 .iv-max-btn {
@@ -3572,87 +3811,244 @@ button:disabled,
 .nav-brand:hover { color: var(--color-accent); }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   SEARCH RESULT ROWS
+   SEARCH RESULT TILES
 
-   Every row is exactly ROW_H tall — the windowing maths in SpeciesSearch is a
-   slice, not a measurement, so a row that grows by a pixel desynchronises the
-   scrollbar from the list. Height is therefore set from the TS constant; only
-   appearance lives here.
+   Results are a board of tiles, 3–10 across depending on the panel's width,
+   so a random draw shows 24–40 Pokémon at once instead of a column of eight.
+   Every tile is exactly TILE_H tall in a grid row ROW_PITCH tall — the
+   windowing in SpeciesSearch is a slice over rows, not a measurement, so a
+   tile that grows by a pixel desynchronises the scrollbar from the board.
+   Heights are therefore set from the TS constants; only appearance lives here.
+
+   Anatomy, top to bottom: dex and rank micro-labels, a 60px sprite over a
+   halo in the primary type's colour, the name, type glyphs, and a rail along
+   the foot that runs from the first type's colour to the second's.
    ═══════════════════════════════════════════════════════════════════════ */
 
-.search-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: 0 var(--space-3);
+.search-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 8), minmax(0, 1fr));
+  align-items: start;
   position: relative;
-  border-left: 3px solid transparent;
-  transition: background var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+  z-index: 1;
 }
 
-/* The active row is marked with a lit rail and a tinted ground rather than a
-   solid accent fill. The old full-bleed fill inverted the text, which meant the
-   type icons and the dex number had to fight it — at this row height there is
-   room to indicate selection without recolouring everything inside it. */
-.search-row.is-active {
-  background: color-mix(in oklab, var(--color-accent) 14%, transparent);
-  border-left-color: var(--color-accent);
+.search-tile {
+  --tile-edge: color-mix(in srgb, var(--t1) 22%, var(--rule-hairline));
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  justify-items: center;
+  gap: 2px;
+  padding: 6px 8px 9px;
+  cursor: pointer;
+  isolation: isolate;
+  /* The machined chamfer, at the 9px the rest of the HUD uses. */
+  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--t1) 7%, transparent), transparent 55%),
+    color-mix(in srgb, var(--surface-2) 70%, var(--surface-1));
+  /* A hairline drawn inside the clip, since a border would be cut at the
+     chamfered corners. */
+  box-shadow: inset 0 0 0 1px var(--tile-edge);
+  transition:
+    transform var(--dur-2) var(--ease-out),
+    background var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
+}
+/* The two-type rail along the foot. Mono-types run one colour end to end. */
+.search-tile::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--t1) 0 50%, var(--t2) 50% 100%);
+  opacity: 0.55;
+  transform: scaleX(0.4);
+  transform-origin: left;
+  transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-2) var(--ease-out);
+}
+/* The chamfered corner gets a lit notch on approach. */
+.search-tile::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 13px;
+  height: 13px;
+  background: linear-gradient(135deg, transparent 0 calc(50% - 1px), var(--fx) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
+  opacity: 0;
+  transition: opacity var(--dur-2) var(--ease-out);
 }
 
-.search-row-name {
-  /* Tight line box. The inherited 1.55 gave a 14px name a 21.7px line, which
-     put the two-line block's optical weight above its geometric centre — every
-     box measured centred and the row still read as sitting high. */
-  font-size: var(--text-md);
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.search-row-meta {
-  display: inline-flex;
+.search-tile-head {
+  display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
+  align-self: stretch;
+  padding-left: 6px;
   line-height: 1;
+  min-width: 0;
 }
+
+/* Pokédex number: the one figure a bare hash should mean. */
+.search-row-dex {
+  font-size: var(--text-2xs);
+  /* Information, so --text-muted: --text-faint only clears 3:1 (non-text). */
+  color: var(--text-muted);
+  letter-spacing: var(--tracking-wide);
+  transition: color var(--dur-1) var(--ease-out);
+}
+.search-row-dex::before { content: '#'; opacity: 0.5; }
 
 /* Best rank in any league, labelled so it cannot be mistaken for the dex. */
 .search-row-rank {
   display: inline-flex;
   align-items: baseline;
-  gap: 3px;
+  gap: 2px;
+  padding: 1px 4px;
   font-size: var(--text-2xs);
   color: var(--text-muted);
+  background: color-mix(in srgb, var(--color-text) 6%, transparent);
+  transition: color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out);
 }
 .search-row-rank i {
   font-style: normal;
   font-family: var(--font-body);
+  font-size: 9px;
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
-  color: var(--text-faint);
+  /* On a tinted chip, so muted alone measured 3.5 (modernist) to 4.4 (midnight). */
+  color: color-mix(in oklab, var(--text-muted) 55%, var(--color-text));
 }
-.search-row.is-active .search-row-rank { color: var(--color-accent); }
 
-/* Pokédex number: the one figure a bare hash should mean. Right-aligned in a
-   fixed column so it forms a clean edge down the list while scrolling. */
-.search-row-dex {
-  flex: none;
-  font-size: var(--text-xs);
-  color: var(--text-faint);
-  letter-spacing: var(--tracking-wide);
-  min-width: 42px;
-  text-align: right;
+.search-tile-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  /* 56, down from 64, to make room for the form line under the name. */
+  width: 56px;
+  height: 56px;
+  align-self: center;
+}
+/* A soft disc of the primary type behind the sprite, with a ring that
+   tightens in when the tile is engaged. */
+.search-tile-halo {
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--t1) 30%, transparent), color-mix(in srgb, var(--t1) 0%, transparent));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--t1) 0%, transparent);
+  transform: scale(0.85);
+  transition: transform var(--dur-3) var(--ease-out), box-shadow var(--dur-3) var(--ease-out), background var(--dur-3) var(--ease-out);
+}
+.search-tile-sprite {
+  position: relative;
+  transition: transform var(--dur-3) var(--ease-spring), filter var(--dur-3) var(--ease-out);
+  filter: drop-shadow(0 3px 2px rgb(0 0 0 / 0.25));
+}
+
+.search-row-name {
+  /* Tight line box: centred text in a fixed-height tile, so the inherited
+     1.55 would only push the glyphs off their optical middle. Two fixed
+     lines — base name, then form — so every tile spends the same height
+     whether it has a form or not, and the grid's row pitch holds. */
+  display: grid;
+  grid-template-rows: 15px 12px;
+  justify-items: center;
+  max-width: 100%;
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 15px;
+  letter-spacing: -0.01em;
+  text-align: center;
   transition: color var(--dur-1) var(--ease-out);
 }
-.search-row-dex::before { content: '#'; opacity: 0.5; }
-.search-row.is-active .search-row-dex { color: var(--color-accent); }
+.search-row-base,
+.search-row-form {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-row-form {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  line-height: 12px;
+  letter-spacing: 0.02em;
+  color: color-mix(in oklab, var(--text-muted) 55%, var(--color-text));
+}
+
+.search-row-meta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  line-height: 1;
+  min-height: 18px;
+}
+.search-tile-type {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 18px;
+  background: color-mix(in srgb, var(--type, var(--color-accent)) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--type, var(--color-accent)) 35%, transparent);
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+}
+
+/* ── Engaged: hover, or the keyboard cursor sitting on it ──────────────── */
+.search-tile.is-active {
+  --tile-edge: color-mix(in srgb, var(--fx) 55%, transparent);
+  transform: translateY(-2px);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--t1) 16%, transparent), transparent 70%),
+    var(--surface-2);
+}
+.search-tile.is-active::after { transform: scaleX(1); opacity: 1; }
+.search-tile.is-active::before { opacity: 1; }
+.search-tile.is-active .search-tile-halo {
+  transform: scale(1.08);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--t1) 48%, transparent), color-mix(in srgb, var(--t1) 0%, transparent));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--t1) 45%, transparent), 0 0 18px -2px color-mix(in srgb, var(--t1) 55%, transparent);
+}
+.search-tile.is-active .search-tile-sprite {
+  transform: translateY(-3px) scale(1.12);
+  filter: drop-shadow(0 6px 4px rgb(0 0 0 / 0.3)) drop-shadow(0 0 6px color-mix(in srgb, var(--t1) 45%, transparent));
+}
+/* The name brightens via `group-aria-selected/tile:text-ink` in the markup. */
+.search-tile.is-active .search-row-dex,
+.search-tile.is-active .search-row-rank { color: var(--fx-ink); }
+.search-tile.is-active .search-row-rank { background: color-mix(in srgb, var(--fx) 14%, transparent); }
+.search-tile:active { transform: translateY(0) scale(0.98); transition-duration: var(--dur-1); }
+
+/* ── Entrance: once per opening or new result set, never on scroll ─────── */
+.search-grid.is-entering .search-tile {
+  animation: search-tile-in var(--dur-4) var(--ease-out) backwards;
+  animation-delay: var(--stagger, 0ms);
+}
+@keyframes search-tile-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.94);
+    filter: blur(2px);
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .search-row, .nav-brand { transition: none; }
+  .search-tile,
+  .search-tile::after,
+  .search-tile::before,
+  .search-tile-halo,
+  .search-tile-sprite,
+  .nav-brand { transition: none; }
+  .search-grid.is-entering .search-tile { animation: none; }
+  .search-tile.is-active,
+  .search-tile.is-active .search-tile-sprite { transform: none; }
 }
 
 /* Empty state. Shares the dropdown's surface so a search that finds nothing
@@ -4272,6 +4668,8 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
   box-shadow: var(--shadow-lg);
   clip-path: polygon(13px 0, 100% 0, 100% calc(100% - 13px), calc(100% - 13px) 100%, 0 100%, 0 13px);
   outline: none;
+  /* Eases between the wide picking state and the reading width. */
+  transition: width var(--dur-3) var(--ease-out);
 }
 
 .modal-head {
@@ -4374,24 +4772,157 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
 }
 /* The mark is a tile of its own, fixed size, dead centre — so a slot in a
    380px column and one in a 190px column carry the same object rather than
-   the same glyph at two apparent weights. */
-.team-slot-mark {
-  display: grid;
-  place-items: center;
+   the same glyph at two apparent weights. It is the dock's plus tile
+   (.dock-mark, below) at slot scale. */
+.team-slot .dock-mark {
   width: 46px;
   height: 46px;
   font-size: var(--size-h3);
-  line-height: 1;
-  border: var(--border-hairline) solid currentColor;
-  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
-  opacity: 0.75;
-  transition: opacity var(--dur-2) var(--ease-out);
 }
-.team-slot.is-empty:hover .team-slot-mark { opacity: 1; }
-.team-slot-hint {
+.team-slot .dock-label {
   font-size: var(--text-2xs);
   letter-spacing: var(--tracking-wider);
   text-transform: uppercase;
+}
+.team-slot.is-empty:focus-visible { color: var(--color-accent); border-color: var(--color-accent); }
+
+/* ── The commit family ─────────────────────────────────────────────────────
+   Every button that puts a Pokémon somewhere: the add modal's commit and its
+   Cancel, the roster form's "Add to slot", and the empty-slot docks. Built by
+   buttonClasses() in lib/buttonClasses.ts, which wires the states with
+   utilities; this is only the paint those utilities switch.
+
+   Anatomy: the 9px chamfer (`chamfer` utility), a lit rail along the top edge
+   that runs out from a quarter to full on approach — the same rail an engaged
+   chip shows — and two reticle brackets on the corners the chamfer leaves
+   square, which close in on hover and focus. On enable, once, the brackets
+   lock on from outside and the fill flashes (commit-arm / commit-lock); the
+   button then rests. Reduced motion collapses all of it to 1ms (tokens.css),
+   which still fires the animationend that clears the armed flag.
+
+   The three state variables are registered so they can be transitioned and
+   keyframed directly; unregistered (older engines) they simply snap. */
+@property --rk { syntax: '<length>'; inherits: true; initial-value: 7px; }
+@property --ro { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --rail { syntax: '<number>'; inherits: true; initial-value: 0.25; }
+
+.btn-commit {
+  /* The plate's fill. On a light theme the raw accent is too pale under the
+     on-accent label — modernist measured 3.76:1 at 11px — so light schemes
+     take the accent darkened toward black: 5.43:1 on modernist, 5.95–7.77 on
+     paper, steel and ice. light-dark() keys off each theme's own
+     `color-scheme`, so a custom light theme gets it too, and dark themes keep
+     the accent exactly as before. Hover and press go darker still, as a
+     control on a light ground should; each step was measured >= 4.5:1. */
+  --commit-fill: light-dark(color-mix(in oklab, var(--color-accent) 85%, black), var(--color-accent));
+  --commit-fill-hover: light-dark(color-mix(in oklab, var(--color-accent) 78%, black), var(--color-accent-600));
+  --commit-fill-press: light-dark(color-mix(in oklab, var(--color-accent) 70%, black), var(--color-accent-700));
+  /* A faint bevel over the fill, so the plate reads machined rather than flat.
+     Built from the label's own colour rather than #fff, and kept faint: a
+     white bevel lightened the top band and took the label below 3.5:1 on
+     modernist. */
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-on-accent) 7%, transparent), transparent 45%) var(--commit-fill);
+  font-weight: 800;
+}
+.btn-commit:hover:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--color-on-accent) 7%, transparent), transparent 45%) var(--commit-fill-hover); }
+.btn-commit:active:not(:disabled) { background: var(--commit-fill-press); }
+/* Disabled drops the fill and the bevel; the hatch (a utility) is the plate. */
+.btn-commit:disabled { background-color: transparent; }
+.btn-commit:disabled::after { display: none; }
+
+.btn-commit-alt {
+  background: color-mix(in srgb, var(--color-text) 3%, transparent);
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+}
+.btn-commit-alt:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 70%, transparent);
+}
+
+.btn-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  transition: --rk var(--dur-3) var(--ease-out), --ro var(--dur-2) var(--ease-out), --rail var(--dur-3) var(--ease-out);
+}
+/* Reticle: top-right and bottom-left, the square corners. currentColor, so on
+   the fill it is the label's own colour and holds the label's contrast. */
+.btn-fx::before {
+  content: '';
+  position: absolute;
+  inset: var(--rk);
+  opacity: var(--ro);
+  background:
+    linear-gradient(currentColor, currentColor) top right / 8px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) top right / 2px 8px no-repeat,
+    linear-gradient(currentColor, currentColor) bottom left / 8px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) bottom left / 2px 8px no-repeat;
+}
+/* Rail: starts past the chamfer so it does not run into the cut. */
+.btn-fx::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: var(--chamfer, 9px);
+  right: 0;
+  height: 2px;
+  background: currentColor;
+  opacity: 0.8;
+  scale: var(--rail) 1;
+  transform-origin: left;
+}
+
+@keyframes commit-arm {
+  0% { filter: brightness(1.5) saturate(1.25); }
+  100% { filter: none; }
+}
+@keyframes commit-lock {
+  0% { --rk: -6px; --ro: 0; --rail: 0; }
+  40% { --rk: 2px; --ro: 1; --rail: 1; }
+  75% { --rk: 3px; --ro: 1; --rail: 1; }
+  100% { --rk: 7px; --ro: 0; --rail: 0.25; }
+}
+
+/* The dock: an empty bay. Hairline-dashed frame over a faint hatch; the plus
+   tile is outlined at rest and fills solid — locks — on approach. */
+.btn-dock {
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-weight: 600;
+  border: var(--border-hairline) dashed var(--rule-strong);
+  border-radius: 0;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-accent) 5%, transparent) 0 6px, transparent 6px 12px);
+}
+.btn-dock:hover:not(:disabled),
+.btn-dock:focus-visible {
+  border-color: var(--color-accent);
+  background-color: color-mix(in srgb, var(--color-accent) 6%, transparent);
+}
+.dock-mark {
+  width: 22px;
+  height: 22px;
+  font-size: 1.1em;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.btn-dock:hover:not(:disabled) .dock-mark,
+.btn-dock:focus-visible .dock-mark {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--color-accent), 0 0 12px -2px var(--color-accent);
+}
+
+/* Why the commit is not available yet, beside it rather than in a tooltip. */
+.modal-foot-why {
+  margin-right: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  /* Between muted and full text: muted measured 3.65:1 on modernist's foot. */
+  color: color-mix(in oklab, var(--text-muted) 55%, var(--color-text));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5048,7 +5579,6 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
 .is-compact .moves-head { grid-area: 1 / 1; margin: 0; min-height: 0; }
 .is-compact .move-picker { grid-area: 1 / 2; margin: 0; }
 .is-compact .move-picker-btn { width: auto; padding: 2px 8px; }
-.is-compact .move-picker-panel { left: auto; width: min(280px, 80vw); }
 .is-compact .moves-grid { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 4px; }
 .is-compact .move-slot-note { display: none; }
 .is-compact .move-tile { flex-direction: row; align-items: center; gap: var(--space-3); padding: 4px 10px; }
@@ -6829,15 +7359,18 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
    faded text colour for someone put out of sight on purpose. Search hits
    carry no `data-kind` and so no colour — they are not yet any of the four
    states a rail exists to tell apart. */
+/* Field and Search submit are one <SearchField> part now — the button sits
+   flush in the field's outline — so the row only spaces it from the label. */
 .friend-search-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
+  margin-top: var(--space-1);
+  min-width: 0;
 }
-.friend-search-row .input {
-  flex: 1 1 16rem;
-  min-width: 8rem;
+/* SearchSubmit's busy sweep: a band of --fx crossing the button, run only
+   while data-busy is set: the one repeating motion in the field, and only for
+   as long as the work it reports. */
+@keyframes search-busy {
+  from { translate: -100% 0; }
+  to { translate: 200% 0; }
 }
 .friend-row {
   display: flex;
@@ -6872,12 +7405,7 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
    after that was noticed, so it introduces the shared classes instead of
    adding an eleventh and twelfth paste. Existing components are left as they
    were; retrofitting them is a separate cleanup, not this one. */
-.chamfer-9 {
-  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
-}
-.chamfer-5 {
-  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
-}
+/* `.chamfer-9` / `.chamfer-5` are now the `chamfer-*` utility in index.css. */
 
 /* — chat dock —
    A Messenger-style dock, fixed to the viewport rather than laid out in the
@@ -7563,7 +8091,7 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
 /* Tournament bracket, standings, players. Result is carried by the ✓/✗ mark and words; the tint is only reinforcement. */
 .bracket, .players-tab { display: grid; gap: var(--space-2); min-width: 0; }
 .bracket-head { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }
-.bracket-search { display: grid; gap: var(--space-1); min-width: 0; }
+.bracket-search { display: grid; gap: var(--space-1); min-width: 0; width: min(18rem, 100%); }
 .tournament-panel { min-width: 0; }
 .bracket-scroll { overflow-x: auto; min-width: 0; }
 .bracket-rounds { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min(240px, 100%), 1fr); gap: var(--space-3); }
@@ -8785,6 +9313,18 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
 
 /* The logging panel, as a modal: wide enough for both teams side by side. */
 .modal-panel.gt-modal { width: min(1080px, 100%); min-height: 0; }
+/* Choosing a Pokémon, before there is a build: wide enough for the results
+   board to be a board (9 across at 1440, 8 at 1024) rather than the 4x2 the
+   620px reading width left it, and a floor tall enough for three rows.
+   MODAL_PICK_LIST_H moves with this floor. The width eases back when a
+   species is picked, rather than jumping. */
+.modal-panel.is-picking {
+  width: min(1180px, 100%);
+  min-height: min(620px, 88vh);
+  min-height: min(620px, 88dvh);
+}
+@media (prefers-reduced-motion: reduce) { .modal-panel { transition: none; } }
+:root[data-motion='off'] .modal-panel { transition: none; }
 .gt-modal.is-backlog { border-color: var(--type-psychic); }
 .gt-modal .modal-body.gt-set { padding: var(--space-4) var(--space-5); }
 
@@ -9646,6 +10186,28 @@ button.bm-val:focus-visible { outline: var(--ring-width) solid var(--focus-ring)
   border-bottom: var(--border-hairline) solid var(--rule-hairline);
 }
 .search-status b { color: var(--fx-ink); font-weight: 800; }
+.search-status-count { display: inline-flex; align-items: center; gap: 6px; }
+/* A status LED that lights once when the panel opens. */
+.search-status-led {
+  width: 6px;
+  height: 6px;
+  background: var(--fx);
+  box-shadow: 0 0 6px var(--fx);
+  clip-path: polygon(2px 0, 100% 0, 100% calc(100% - 2px), calc(100% - 2px) 100%, 0 100%, 0 2px);
+  animation: search-led var(--dur-5) var(--ease-out) 1;
+}
+@keyframes search-led { 0%, 40% { opacity: 0.2; } 20%, 60% { opacity: 1; } }
+.search-status-grid {
+  margin-left: 4px;
+  padding-left: 8px;
+  border-left: var(--border-hairline) solid var(--rule-hairline);
+  /* Muted pulled toward text: muted alone measured 3.54:1 on modernist at
+     this size. Same mix as the modal foot's hint. */
+  color: color-mix(in oklab, var(--text-muted) 55%, var(--color-text));
+}
+/* Hidden by the board's own width (a container query in the markup), like
+   the key hints beside it: a viewport query missed the narrow board inside
+   the add-to-team modal. */
 .search-status-keys { display: inline-flex; align-items: center; gap: 5px; overflow: hidden; }
 .search-status kbd {
   font-family: var(--font-mono);
@@ -9658,29 +10220,82 @@ button.bm-val:focus-visible { outline: var(--ring-width) solid var(--focus-ring)
 }
 @media (hover: none) { .search-status-keys { display: none; } }
 
-.search-scroll { position: relative; }
+.search-scroll {
+  position: relative;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--fx) 45%, var(--rule-strong)) transparent;
+  /* A faint blueprint grid under the board, so the gaps read as a surface. */
+  background:
+    linear-gradient(var(--grid-line) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) 0 0 / 24px 24px;
+}
+/* The keyboard/hover cursor: a lit frame that glides between tiles. Its width
+   is one column's share of the row, so SpeciesSearch can step it a column by
+   translating a multiple of its own width plus the gap. It sits above the
+   tiles (z-index 2 over the grid's 1) as a frame: transparent in the middle,
+   brackets at two corners, a soft inset glow at the edges. */
 .search-cursor {
+  --gap: 8px;
+  position: absolute;
+  left: 10px;
+  top: 0;
+  z-index: 2;
+  width: calc((100% - 20px - (var(--cols, 8) - 1) * var(--gap)) / var(--cols, 8));
+  pointer-events: none;
+  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+  background:
+    linear-gradient(var(--fx), var(--fx)) top right / 12px 2px no-repeat,
+    linear-gradient(var(--fx), var(--fx)) top right / 2px 12px no-repeat,
+    linear-gradient(var(--fx), var(--fx)) bottom left / 12px 2px no-repeat,
+    linear-gradient(var(--fx), var(--fx)) bottom left / 2px 12px no-repeat;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fx) 60%, transparent), inset 0 0 22px -6px color-mix(in srgb, var(--fx) 55%, transparent);
+  margin-top: -2px; /* rides with the engaged tile's 2px lift */
+  transition: transform var(--dur-3) var(--ease-out);
+}
+/* One sweep down the board per new result set: the readout refreshing. */
+/* The sweep is a clip layer the size of the box's visible area (inset 0 in
+   the scroll box resolves to its client area at scroll 0, which is when a new
+   result set lands) with the band moving inside it. The band used to travel
+   to a fixed translateY(600px) straight in the scroll box, and transforms
+   count toward scroll overflow: a one-row result grew a scrollbar into 500px
+   of blank space for the length of the sweep. */
+.search-sweep {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: clip;
+  pointer-events: none;
+}
+.search-sweep::before {
+  content: '';
   position: absolute;
   left: 0;
   right: 0;
-  top: 0;
-  z-index: 0;
-  pointer-events: none;
-  background: linear-gradient(90deg,
-    color-mix(in srgb, var(--fx) 22%, transparent),
-    color-mix(in srgb, var(--fx) 7%, transparent) 65%,
-    transparent);
-  box-shadow:
-    inset 3px 0 0 var(--fx),
-    inset 0 1px 0 color-mix(in srgb, var(--fx) 30%, transparent),
-    inset 0 -1px 0 color-mix(in srgb, var(--fx) 30%, transparent);
-  transition: transform var(--dur-2) var(--ease-out);
+  top: -60px;
+  height: 60px;
+  opacity: 0;
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--fx) 12%, transparent) 85%, color-mix(in srgb, var(--fx) 45%, transparent) 99%, transparent);
+  animation: search-sweep var(--dur-5) var(--ease-out) 1;
 }
-/* The cursor is the highlight now; the row only recolours its figures. */
-.search-row { z-index: 1; }
-.search-row.is-active { background: transparent; border-left-color: transparent; }
-.search-row.is-active .search-row-rank,
-.search-row.is-active .search-row-dex { color: var(--fx-ink); }
+@keyframes search-sweep {
+  0% { top: -60px; opacity: 0; }
+  15% { opacity: 1; }
+  100% { top: 100%; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* The tile no longer lifts, so neither does the frame riding with it. */
+  .search-cursor { transition: none; margin-top: 0; }
+  .search-sweep { display: none; }
+}
+/* The in-app motion switch. Its global rule collapses durations but not
+   delays, so with backwards fill the staggered tiles sat invisible until
+   their delay passed: half a second of pop-in with "motion off". */
+:root[data-motion='off'] .search-grid.is-entering .search-tile,
+:root[data-motion='off'] .search-status-led,
+:root[data-motion='off'] .search-sweep::before { animation: none; }
+:root[data-motion='off'] .search-tile.is-active,
+:root[data-motion='off'] .search-tile.is-active .search-tile-sprite { transform: none; }
+:root[data-motion='off'] .search-cursor { margin-top: 0; }
 .search-hit {
   background: none;
   color: var(--fx-ink);

@@ -84,6 +84,52 @@
   --ease-spring: var(--ease-spring);
 }
 
+/* The HUD's machined corner as a utility: two corners cut (top-left and
+   bottom-right), the other two square. `--chamfer` sets both cuts and defaults
+   to the design system's 9px; `--chamfer-tl` / `--chamfer-br` override one
+   side, which is how a field and a flush button share a single outline — the
+   field drops its bottom-right cut and the button its top-left, so the pair
+   reads as one machined part. Declared through var() fallbacks, never set
+   here, so a sibling arbitrary property (`[--chamfer:13px]`) always wins. */
+@utility chamfer {
+  clip-path: polygon(
+    var(--chamfer-tl, var(--chamfer, 9px)) 0,
+    100% 0,
+    100% calc(100% - var(--chamfer-br, var(--chamfer, 9px))),
+    calc(100% - var(--chamfer-br, var(--chamfer, 9px))) 100%,
+    0 100%,
+    0 var(--chamfer-tl, var(--chamfer, 9px))
+  );
+}
+
 #root {
   min-height: 100vh;
+}
+
+/* The per-corner overrides do not inherit. Left inheriting, a field that
+   dropped its bottom-right cut (`[--chamfer-br:0px]`) passed that on to the
+   chamfered clear button inside it, which lost its own cut. `*` syntax with no
+   initial value keeps them unset by default, so the var() fallbacks above
+   still apply. --chamfer itself does inherit on purpose: chrome children
+   (the commit button's rail) read it to start past the cut. */
+@property --chamfer-tl { syntax: '*'; inherits: false; }
+@property --chamfer-br { syntax: '*'; inherits: false; }
+
+/* Fixed-depth form of the same cut: `chamfer-9`, `chamfer-5`, or
+   `chamfer-[0.5rem]`. Sets --chamfer so a component's own pseudo-elements (an
+   inset edge, a lit notch) can follow the same diagonal, and reuses the
+   per-corner overrides above. This replaced the `.chamfer-9` / `.chamfer-5`
+   component classes, which emitted the identical rule a layer below. A
+   clip-path cuts borders too, so draw edges inside it (inset box-shadow). */
+@utility chamfer-* {
+  --chamfer: calc(--value(integer) * 1px);
+  --chamfer: --value([length]);
+  clip-path: polygon(
+    var(--chamfer-tl, var(--chamfer)) 0,
+    100% 0,
+    100% calc(100% - var(--chamfer-br, var(--chamfer))),
+    calc(100% - var(--chamfer-br, var(--chamfer))) 100%,
+    0 100%,
+    0 var(--chamfer-tl, var(--chamfer))
+  );
 }

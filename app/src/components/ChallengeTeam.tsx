@@ -4,6 +4,7 @@ import { deleteTeam, listTeams, saveTeam, type SavedTeam } from '../lib/saves';
 import { decodeMember, encodeMember, type StoredMember } from '../lib/teamCodec';
 import type { LeagueId } from '../lib/types';
 import { AddPokemonModal, movesForChoice } from './AddPokemonModal';
+import { DockButton } from './CommitButton';
 import { Sprite } from './Sprite';
 import { confirmDialog } from './ConfirmDialog';
 
@@ -137,9 +138,10 @@ export function ChallengeTeam({ league, size, slots, onChange, restrictTo }: {
         {slots.map((m, i) => m
           ? <Slot key={i} n={i + 1} member={m} league={league} onEdit={() => setEditing(i)} onClear={() => set(i, null)} />
           : (
-            <li key={i} className="ct-slot is-empty">
+            // The bay is the dashed frame now, so the slot around it goes solid and lights with it.
+            <li key={i} className="ct-slot is-empty border-solid has-[.btn-dock:hover]:border-(--color-accent) has-[.btn-dock:focus-visible]:border-(--color-accent)">
               <span className="hud-label">Slot {i + 1}</span>
-              <button type="button" className="btn btn-secondary ct-add" onClick={() => setEditing(i)}>+ Add Pokémon</button>
+              <DockButton className="ct-add" announceMark label="Add Pokémon" onClick={() => setEditing(i)} />
             </li>
           ))}
       </ol>

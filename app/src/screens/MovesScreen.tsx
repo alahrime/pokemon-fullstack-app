@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { TypeIcon } from '../components/TypeBadge';
 import { Pager } from '../components/Pager';
+import { SearchField } from '../components/SearchField';
 import { CHARGE_MOVES, FAST_MOVES } from '../lib/data';
 import { chargeMoveStats, fastMoveStats } from '../lib/engine';
 import type { ChargeMove, FastMove } from '../lib/types';
@@ -350,19 +351,16 @@ export function MovesScreen() {
           />
         </div>
 
-        <label className="mv-search">
-          <span className="hud-label">Search</span>
-          <span className="mv-search-field">
-            <span className="nav-search-glyph" aria-hidden="true">⌕</span>
-            <input
-              className="input"
-              value={q}
-              onChange={(e) => reset({ q: e.target.value })}
-              placeholder="Name, type or archetype — dragon, spam, counter…"
-              aria-label="Search moves"
-            />
-          </span>
-        </label>
+        <div className="mv-search">
+          <label className="hud-label" htmlFor="moves-search">Search</label>
+          <SearchField
+            id="moves-search"
+            value={q}
+            onValueChange={(v) => reset({ q: v })}
+            placeholder="Name, type or archetype — dragon, spam, counter…"
+            aria-label="Search moves"
+          />
+        </div>
 
         <span className="mv-count numeric">
           {rows.length.toLocaleString()} <i>of</i> {pool.length.toLocaleString()}

@@ -18,6 +18,7 @@ import { LeagueEmblem } from '../components/LeagueEmblem';
 import { ProfileEditor } from '../components/ProfileEditor';
 import { SpeciesSearch } from '../components/SpeciesSearch';
 import { Sprite } from '../components/Sprite';
+import { DockButton } from '../components/CommitButton';
 import type { TeamMember } from '../tournament/roster';
 
 const LEAGUE_NAME: Record<LeagueId, string> = { great: 'Great League', ultra: 'Ultra League', master: 'Master League' };
@@ -103,9 +104,7 @@ function Roster({ profile, own, onAdd, onRemove }: {
             return (
               <li key={`empty-${i}`} className="profile-tile is-empty">
                 {own && i === favs.length
-                  ? <button type="button" className="team-slot is-empty profile-tile-add" onClick={onAdd} aria-label="Add a favourite Pokémon">
-                      <span className="team-slot-mark" aria-hidden="true">+</span><span className="team-slot-hint">Add</span>
-                    </button>
+                  ? <DockButton size="bay" chamfer={false} className="team-slot is-empty profile-tile-add" onClick={onAdd} aria-label="Add a favourite Pokémon" label="Add" />
                   : <span className="profile-tile-blank" aria-hidden="true" />}
               </li>
             );

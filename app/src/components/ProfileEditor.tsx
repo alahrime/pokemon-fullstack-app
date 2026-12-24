@@ -6,6 +6,7 @@ import { SegGroup, SegButton } from './Seg';
 import { displayName } from '../lib/data';
 import { FAVORITES, MAX_LEVEL, SPECIALTIES, loadTrainers, saveProfile, trainerUrl, type Profile, type ProfileEdit } from '../lib/profile';
 import type { LeagueId } from '../lib/types';
+import { SearchField } from './SearchField';
 
 const LEAGUES: { id: LeagueId | null; label: string }[] = [
   { id: null, label: 'None' }, { id: 'great', label: 'Great' }, { id: 'ultra', label: 'Ultra' }, { id: 'master', label: 'Master' },
@@ -88,8 +89,8 @@ export function ProfileEditor({ id, profile, onSaved, onClose }: {
           </section>
           {trainers && (
             <div className="profile-trainers">
-              <input className="input" type="search" placeholder={`Filter ${trainers.length} trainers…`} aria-label="Filter trainers"
-                value={filter} onChange={(e) => setFilter(e.target.value)} />
+              <SearchField type="search" placeholder={`Filter ${trainers.length} trainers…`} aria-label="Filter trainers"
+                value={filter} onValueChange={setFilter} />
               <div className="profile-trainer-grid" role="listbox" aria-label="Trainer sprites">
                 {shown.map((t) => (
                   <button key={t} type="button" role="option" aria-selected={draft.avatar === t} title={t}

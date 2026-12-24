@@ -88,7 +88,7 @@ describe('SearchField', () => {
     );
     const btn = screen.getByRole('button', { name: 'Search' });
     expect(btn.getAttribute('type')).toBe('submit');
-    expect(btn.hasAttribute('aria-busy')).toBe(false);
+    expect(btn.hasAttribute('data-busy')).toBe(false);
     fireEvent.click(btn);
     expect(onSubmit).toHaveBeenCalledOnce();
     rerender(
@@ -97,7 +97,11 @@ describe('SearchField', () => {
       </form>,
     );
     const busy = screen.getByRole('button', { name: 'Searching…' }) as HTMLButtonElement;
-    expect(busy.getAttribute('aria-busy')).toBe('true');
+    // Styled from data-busy, announced through a status region; aria-busy on
+    // the button would tell a screen reader to hold off reading it.
+    expect(busy.hasAttribute('data-busy')).toBe(true);
+    expect(busy.hasAttribute('aria-busy')).toBe(false);
+    expect(screen.getByRole('status').textContent).toBe('Searching…');
     expect(busy.disabled).toBe(true);
   });
 

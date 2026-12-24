@@ -125,6 +125,31 @@ function highlight(name: string, query: string) {
   );
 }
 
+/**
+ * The ordered results for a query. Pure, so the Enter handler can run it on
+ * the text as typed when the debounce has not caught up yet.
+ */
+function rankResults(raw: string, pool: RosterEntry[], defaults: RosterEntry[]): RosterEntry[] {
+  const q = raw.trim().toLowerCase();
+  if (!q) return defaults;
+  const term = compileQuery(q, SPECIES);
+  if (!term) return defaults;
+
+  // Filter by the query, then order by name relevance where the query reads
+  // as a name and by league rank otherwise. A structural query ("water",
+  // "@counter") has no meaningful name score, so ranking it by how well the
+  // text matched would be noise — what you want there is the best matches
+  // first.
+  const scored: { e: RosterEntry; s: number; r: number }[] = [];
+  for (const e of pool) {
+    if (!term(e.species)) continue;
+    const nameScore = score(e, q);
+    scored.push({ e, s: nameScore >= 0 ? nameScore : 9, r: bestRankOf(e) });
+  }
+  scored.sort((a, b) => a.s - b.s || a.r - b.r || a.e.species.dex - b.e.species.dex || a.e.name.localeCompare(b.e.name));
+  return scored.slice(0, RESULT_LIMIT).map((x) => x.e);
+}
+
 export function SpeciesSearch({
   value,
   onChange,
@@ -249,26 +274,15 @@ export function SpeciesSearch({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pool, shuffleKey]);
 
-  const results = useMemo(() => {
-    const q = debounced.trim().toLowerCase();
-    if (!q) return defaults;
-    const term = compileQuery(q, SPECIES);
-    if (!term) return defaults;
-
-    // Filter by the query, then order by name relevance where the query reads
-    // as a name and by league rank otherwise. A structural query ("water",
-    // "@counter") has no meaningful name score, so ranking it by how well the
-    // text matched would be noise — what you want there is the best matches
-    // first.
-    const scored: { e: RosterEntry; s: number; r: number }[] = [];
-    for (const e of pool) {
-      if (!term(e.species)) continue;
-      const nameScore = score(e, q);
-      scored.push({ e, s: nameScore >= 0 ? nameScore : 9, r: bestRankOf(e) });
-    }
-    scored.sort((a, b) => a.s - b.s || a.r - b.r || a.e.species.dex - b.e.species.dex || a.e.name.localeCompare(b.e.name));
-    return scored.slice(0, RESULT_LIMIT).map((x) => x.e);
-  }, [debounced, pool, defaults]);
+  const results = useMemo(() => rankResults(debounced, pool, defaults), [debounced, pool, defaults]);
+  /**
+   * The highlighted index, clamped to what exists. The stored index can run
+   * past the list: an arrow pressed during the debounce steps through the old
+   * 250-tile draw, and then the query lands with one match. Unclamped, the
+   * cursor sat over empty space and Enter did nothing despite a single hit.
+   * -1 when there are no results, so nothing reads as active.
+   */
+  const active = results.length ? Math.min(Math.max(activeIndex, 0), results.length - 1) : -1;
 
   /**
    * The panel's footprint across the page: how wide it is, where it sits
@@ -350,7 +364,11 @@ export function SpeciesSearch({
   useLayoutEffect(() => {
     setScrollTop(0);
     if (listRef.current) listRef.current.scrollTop = 0;
-  }, [debounced]);
+    // Also on each opening and each redraw. The list remounts at DOM
+    // scrollTop 0, but this state kept the old offset, so a board reopened
+    // after scrolling rendered rows ~11 onward into a viewport showing row 0:
+    // a blank board, with the active option not in the DOM.
+  }, [debounced, open, shuffleKey]);
 
   // Keep the highlighted row in view when arrowing through a long list.
   // Computed from the index rather than found in the DOM: the element may not
@@ -358,7 +376,8 @@ export function SpeciesSearch({
   useEffect(() => {
     const el = listRef.current;
     if (!el) return;
-    const row = Math.floor(activeIndex / cols);
+    if (active < 0) return;
+    const row = Math.floor(active / cols);
     // The first and last rows bring the grid's inset with them, so arrowing
     // to either end shows the edge rather than stopping a few px short.
     const top = row === 0 ? 0 : GRID_PAD + row * ROW_PITCH;
@@ -374,7 +393,7 @@ export function SpeciesSearch({
     // listbox reported an active option that was not in the DOM.
     setScrollTop(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeIndex, cols]);
+  }, [active, cols]);
 
   /**
    * The list, fitted to the room actually below it.
@@ -493,7 +512,10 @@ export function SpeciesSearch({
         aria-controls={listboxId}
         aria-autocomplete="list"
         aria-label={placeholder}
-        aria-activedescendant={open && results[activeIndex] ? `${id}-opt-${results[activeIndex].ref}` : undefined}
+        // Only while that option is mounted. A wheel scroll moves the window
+        // without moving the highlight, and an id that references nothing
+        // leaves a screen reader with no active option at all.
+        aria-activedescendant={open && active >= first && active < last ? `${id}-opt-${results[active].ref}` : undefined}
         placeholder={placeholder}
         value={text}
         onFocus={() => {
@@ -510,24 +532,46 @@ export function SpeciesSearch({
           setActiveIndex(0);
         }}
         onKeyDown={(e) => {
+          // Mid-composition (IME) the keys belong to the input method: Enter
+          // confirms a candidate and the arrows move through them.
+          if (e.nativeEvent.isComposing) return;
           // A grid, so Up/Down step a whole row. Down from a short last row
-          // lands on the final tile rather than doing nothing.
+          // lands on the final tile rather than doing nothing. Steps start from
+          // the clamped index, never from a stale one past the list's end.
           if (e.key === 'ArrowDown') {
             e.preventDefault();
-            setOpen(true);
+            if (!open) {
+              // Reopening after Escape starts at the top, not where it left off.
+              setOpen(true);
+              setOnBoard(true);
+              setActiveIndex(0);
+              return;
+            }
+            if (results.length === 0) return;
             setOnBoard(true);
-            setActiveIndex((i) => Math.min(results.length - 1, i + cols));
+            setActiveIndex(Math.min(results.length - 1, active + cols));
           } else if (e.key === 'ArrowUp') {
             e.preventDefault();
+            if (results.length === 0) return;
             setOnBoard(true);
-            setActiveIndex((i) => (i - cols >= 0 ? i - cols : 0));
+            setActiveIndex(active - cols >= 0 ? active - cols : 0);
           } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && open && onBoard && results.length > 0) {
             e.preventDefault();
             const step = e.key === 'ArrowRight' ? 1 : -1;
-            setActiveIndex((i) => Math.min(results.length - 1, Math.max(0, i + step)));
+            setActiveIndex(Math.min(results.length - 1, Math.max(0, active + step)));
           } else if (e.key === 'Enter') {
             e.preventDefault();
-            if (open && results[activeIndex]) commit(results[activeIndex].ref);
+            if (!open) return;
+            // The board can lag the text by the debounce. Enter on a query
+            // typed or pasted in the last 120ms used to commit the first tile
+            // of the *previous* list — a random species — so rank what was
+            // actually typed, and take its best match.
+            if (text !== debounced) {
+              const fresh = rankResults(text, pool, defaults);
+              if (fresh[0]) commit(fresh[0].ref);
+              return;
+            }
+            if (active >= 0) commit(results[active].ref);
           } else if (e.key === 'Escape') {
             // Escape dismisses the list first. Left to propagate it also reached the Escape listener of a dialog
             // around the box and closed the whole dialog, build and all, while the list was still up.
@@ -612,8 +656,8 @@ export function SpeciesSearch({
             style={{
               height: TILE_H,
               ['--cols' as string]: cols,
-              transform: `translate(calc(${activeIndex % cols} * (100% + ${TILE_GAP}px)), ${
-                GRID_PAD + Math.floor(activeIndex / cols) * ROW_PITCH
+              transform: `translate(calc(${Math.max(active, 0) % cols} * (100% + ${TILE_GAP}px)), ${
+                GRID_PAD + Math.floor(Math.max(active, 0) / cols) * ROW_PITCH
               }px)`,
             }}
           />
@@ -646,7 +690,7 @@ export function SpeciesSearch({
               key={r.ref}
               id={`${id}-opt-${r.ref}`}
               role="option"
-              aria-selected={i === activeIndex}
+              aria-selected={i === active}
               // Named name-first. The tile reads dex and rank before the name,
               // so left to its text a screen reader would open on "#0227".
               aria-label={`${r.name}, ${r.species.types.join(' / ')}${rank !== Number.MAX_SAFE_INTEGER ? `, rank ${rank}` : ''}, #${r.species.dex}`}
@@ -655,7 +699,7 @@ export function SpeciesSearch({
                 commit(r.ref);
               }}
               onMouseEnter={() => setActiveIndex(i)}
-              className={`group/tile search-row search-tile${i === activeIndex ? ' is-active' : ''}${r.shadow ? ' is-shadow' : ''}`}
+              className={`group/tile search-row search-tile${i === active ? ' is-active' : ''}${r.shadow ? ' is-shadow' : ''}`}
               // Height is the one value that must agree with the windowing
               // arithmetic, so it comes from the same constant. The stagger
               // runs along the reading order, capped so a long board does not

@@ -77,11 +77,20 @@ export function MovePicker({
   const grid = useRef<HTMLUListElement>(null);
   /** Set by a key press so only keyboard moves scroll the cursor into view. */
   const byKey = useRef(false);
+  /** The trigger, which takes focus back when Escape closes the panel. */
+  const trigger = useRef<HTMLButtonElement>(null);
   const uid = useId();
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    // Escape closes, and hands focus back to the trigger: the focused filter
+    // unmounts with the panel, which otherwise dropped focus to <body> and a
+    // keyboard user had to tab in again from the top of the page.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing) return;
+      setOpen(false);
+      trigger.current?.focus();
+    };
     const onDown = (e: MouseEvent) => {
       if (!box.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -154,6 +163,8 @@ export function MovePicker({
   }, [live, place, q]);
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    // Mid-composition the keys belong to the input method.
+    if (e.nativeEvent.isComposing) return;
     const cols = gridColumns(grid.current);
     const last = shown.length - 1;
     if (e.key === 'ArrowDown') {
@@ -192,6 +203,7 @@ export function MovePicker({
   return (
     <div className="move-picker" ref={box}>
       <button
+        ref={trigger}
         type="button"
         className="move-picker-btn"
         aria-expanded={open}

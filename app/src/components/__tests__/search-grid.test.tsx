@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { fireEvent, waitFor } from '@testing-library/react';
 import { renderApp } from '../../test/render';
 import { SpeciesSearch } from '../SpeciesSearch';
 
@@ -75,5 +75,48 @@ describe('SpeciesSearch results grid', () => {
     const cur = container.querySelector('.search-cursor') as HTMLElement;
     expect(cur.style.transform).toContain('calc(1 * (100% + 8px))');
     expect(cols).toBeGreaterThan(1);
+  });
+
+  it('commits what was typed when Enter beats the debounce', () => {
+    const onChange = vi.fn();
+    const { container } = renderApp(<SpeciesSearch id="fast" value="" startEmpty onChange={onChange} />);
+    const input = container.querySelector('input') as HTMLInputElement;
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: 'azumarill' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledWith('azumarill');
+  });
+
+  it('never leaves the highlight past the end of a shrunken list', async () => {
+    const { container, input } = open();
+    // Arrow through the 250-tile draw, then narrow to a single match.
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.change(input, { target: { value: 'azumarill' } });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    await waitFor(() => expect(container.querySelectorAll('.search-tile')).toHaveLength(1));
+    const only = container.querySelector('.search-tile')!;
+    expect(only.getAttribute('aria-selected')).toBe('true');
+    expect(input.getAttribute('aria-activedescendant')).toBe(only.id);
+  });
+
+  it('opens at the top again after being scrolled and closed', () => {
+    const { container, input } = open();
+    const scroller = container.querySelector('.search-scroll') as HTMLElement;
+    fireEvent.scroll(scroller, { target: { scrollTop: 1800 } });
+    fireEvent.blur(input);
+    fireEvent.focus(input);
+    // The window must start at row 0: no leading padding standing in for rows
+    // that the (reset) scroll box is not showing.
+    const list = container.querySelector('.search-grid') as HTMLElement;
+    expect(parseFloat(list.style.paddingTop)).toBe(10);
+  });
+
+  it('only names an active option that is in the DOM', () => {
+    const { container, input } = open();
+    const scroller = container.querySelector('.search-scroll') as HTMLElement;
+    fireEvent.scroll(scroller, { target: { scrollTop: 3000 } });
+    const ad = input.getAttribute('aria-activedescendant');
+    if (ad) expect(document.getElementById(ad)).not.toBeNull();
   });
 });

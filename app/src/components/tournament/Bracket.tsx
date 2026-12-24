@@ -79,7 +79,9 @@ export function Bracket({ pairings, names, players, rounds, currentRound, me, qu
             onValueChange={setQ}
             placeholder="Opponent name"
             clearLabel="Clear"
-            count={needle ? `${tables} ${tables === 1 ? 'table' : 'tables'}` : undefined}
+            // Empty rather than absent with no query, so the live region is
+            // already mounted when the first count arrives and it is announced.
+            count={needle ? `${tables} ${tables === 1 ? 'table' : 'tables'}` : ''}
           />
         </div>
       </div>

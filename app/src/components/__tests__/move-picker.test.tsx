@@ -177,3 +177,13 @@ describe('MovePicker board', () => {
     }
   });
 });
+
+describe('MovePicker Escape', () => {
+  it('closes and gives focus back to the trigger, not to the page', () => {
+    const { container, input } = openPicker();
+    input.focus();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(container.querySelector('[role="listbox"]')).toBeNull();
+    expect(document.activeElement).toBe(container.querySelector('.move-picker-btn'));
+  });
+});

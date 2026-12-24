@@ -7327,8 +7327,8 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
   min-width: 0;
 }
 /* SearchSubmit's busy sweep: a band of --fx crossing the button, run only
-   while aria-busy (the one repeating motion in the field, and only for as
-   long as the work it reports). */
+   while data-busy is set: the one repeating motion in the field, and only for
+   as long as the work it reports. */
 @keyframes search-busy {
   from { translate: -100% 0; }
   to { translate: 200% 0; }

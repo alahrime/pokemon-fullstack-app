@@ -130,15 +130,19 @@ export function SearchField({
             onKeyDown?.(e);
             // Escape empties the field first; only an already-empty field lets
             // it through, so clearing a filter inside a dialog does not close it.
-            if (!e.defaultPrevented && e.key === 'Escape' && value) {
+            // Not mid-composition: there Escape cancels the IME candidate.
+            if (!e.defaultPrevented && !e.nativeEvent.isComposing && e.key === 'Escape' && value) {
               e.preventDefault();
               e.stopPropagation();
               onValueChange('');
             }
           }}
         />
-        {count != null && (
-          <span className={COUNT} aria-live="polite">
+        {/* Mounted whenever the caller uses a count at all, empty until it
+            has one. A live region that mounts already holding its text is
+            skipped by most screen readers, so the first count went unsaid. */}
+        {count !== undefined && (
+          <span className={COUNT + ' empty:px-0'} aria-live="polite">
             {count}
           </span>
         )}
@@ -170,25 +174,40 @@ const SUBMIT = [
   'focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--fx),inset_0_-2px_0_var(--fx)] focus-visible:text-(--fx-ink)',
   'enabled:active:scale-[0.98]',
   // Unavailable: dimmed and hatched, so it does not read as merely quiet.
-  'not-aria-busy:disabled:cursor-not-allowed not-aria-busy:disabled:text-(--text-faint)',
-  'not-aria-busy:disabled:bg-[repeating-linear-gradient(135deg,transparent_0_5px,color-mix(in_srgb,var(--color-text)_6%,transparent)_5px_6px)]',
-  // Working: a band of --fx sweeps across, only while aria-busy.
-  'aria-busy:cursor-progress aria-busy:text-(--fx-ink)',
+  'not-data-busy:disabled:cursor-not-allowed not-data-busy:disabled:text-(--text-faint)',
+  'not-data-busy:disabled:bg-[repeating-linear-gradient(135deg,transparent_0_5px,color-mix(in_srgb,var(--color-text)_6%,transparent)_5px_6px)]',
+  // Working: a band of --fx sweeps across, only while busy.
+  'data-busy:cursor-progress data-busy:text-(--fx-ink)',
   "before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:-z-10 before:w-1/2 before:opacity-0 before:content-['']",
   'before:bg-[linear-gradient(90deg,transparent,color-mix(in_srgb,var(--fx)_35%,transparent),transparent)]',
-  'aria-busy:before:opacity-100 aria-busy:before:animate-[search-busy_1.1s_var(--ease-in-out)_infinite]',
-  'motion-reduce:aria-busy:before:animate-none motion-reduce:aria-busy:before:w-full',
+  'data-busy:before:opacity-100 data-busy:before:animate-[search-busy_1.1s_var(--ease-in-out)_infinite]',
+  'motion-reduce:data-busy:before:animate-none motion-reduce:data-busy:before:w-full',
 ].join(' ');
 
 export function SearchSubmit({
   busy = false,
   children,
   type = 'submit',
+  className,
   ...button
 }: ButtonHTMLAttributes<HTMLButtonElement> & { busy?: boolean }) {
+  // Busy is styled from data-busy and announced by a status region, not by
+  // aria-busy on the button: that tells assistive tech to hold off reading
+  // the element, which could swallow the very "Searching…" it should say.
   return (
-    <button {...button} type={type} className={SUBMIT} data-sf-action="" aria-busy={busy || undefined}>
-      {children}
-    </button>
+    <>
+      <button
+        {...button}
+        type={type}
+        className={className ? `${SUBMIT} ${className}` : SUBMIT}
+        data-sf-action=""
+        data-busy={busy || undefined}
+      >
+        {children}
+      </button>
+      <span role="status" className="sr-only">
+        {busy ? children : ''}
+      </span>
+    </>
   );
 }

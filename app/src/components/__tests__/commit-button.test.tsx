@@ -173,6 +173,18 @@ describe('the add modal foot', () => {
     expect(document.getElementById('modal-commit-why')).toBeNull();
   });
 
+  it('commits the Pokémon that was typed, not whatever the board drew first', () => {
+    // `pick` presses Enter inside the search debounce. That used to commit
+    // the first tile of the random draw — this suite passed on "Garchomp
+    // (Shadow)" while asking for Azumarill — so assert the ref itself.
+    const onCommit = vi.fn();
+    renderApp(<AddPokemonModal league="great" onCommit={onCommit} onClose={() => {}} />);
+    pick();
+    fireEvent.click(screen.getByRole('button', { name: 'Add to team' }));
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit.mock.calls[0][0].ref).toBe('azumarill');
+  });
+
   it('opens an edit armed-free: it was never disabled', () => {
     renderApp(<AddPokemonModal league="great" initial={{ ref: 'azumarill', chargeIds: [], fastIdx: 0, iv: { a: 0, d: 15, s: 15 } }} onCommit={() => {}} onClose={() => {}} />);
     expect(screen.getByRole('button', { name: 'Save changes' }).hasAttribute('data-armed')).toBe(false);

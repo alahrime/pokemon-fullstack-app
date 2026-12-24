@@ -6,6 +6,7 @@ import { atMegaLevel, bestBuddyEligible, bestSpreadFor, boostShown, chargesOf, d
 import { BestBuddyToggle } from './BestBuddyToggle';
 import { SpeciesSearch } from './SpeciesSearch';
 import { Sprite } from './Sprite';
+import { CommitButton } from './CommitButton';
 import { TypeBadge } from './TypeBadge';
 import { IVAdjuster } from './IVAdjuster';
 import type { IV, LeagueId } from '../lib/types';
@@ -329,11 +330,17 @@ export function AddPokemonModal({
           )}
         </div>
 
-        <div className="modal-foot">
-          <button className="btn btn-sm" onClick={onClose}>Cancel</button>
-          <button className="btn btn-sm is-primary" onClick={commit} disabled={!ref}>
+        {/* 8 + 34 + 8 and the rule: the 51px MODAL_LIST_H budgets for. The rule lights while the commit arms. */}
+        <div className="modal-foot items-center py-2 transition-[border-color] duration-(--dur-3) has-[[data-armed]]:border-t-(--color-accent)">
+          {!ref && (
+            <span id="modal-commit-why" className="modal-foot-why transition-opacity duration-(--dur-3) starting:opacity-0">
+              Pick a Pokémon first
+            </span>
+          )}
+          <CommitButton intent="secondary" size="sm" onClick={onClose}>Cancel</CommitButton>
+          <CommitButton size="sm" onClick={commit} disabled={!ref} aria-describedby={ref ? undefined : 'modal-commit-why'}>
             {initial ? 'Save changes' : commitLabel}
-          </button>
+          </CommitButton>
         </div>
       </div>
     </div>,

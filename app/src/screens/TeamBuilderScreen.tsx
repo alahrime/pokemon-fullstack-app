@@ -12,6 +12,7 @@ import { PokemonCard } from '../components/PokemonCard';
 import { TypeBadge } from '../components/TypeBadge';
 import { SpeciesSearch } from '../components/SpeciesSearch';
 import { AddPokemonModal, movesForChoice, type AddPokemonChoice } from '../components/AddPokemonModal';
+import { DockButton } from '../components/CommitButton';
 import { takeHandedOffTeam } from '../lib/teamHandoff';
 import { MatchupMatrix } from '../components/MatchupMatrix';
 import { InfoPopover } from '../components/InfoPopover';
@@ -46,10 +47,7 @@ function Slot({ ref: r, league, onClear, onAdd, build, phone, expanded, onToggle
   // opens the build picker.
   if (!r) {
     return (
-      <button className="team-slot is-empty" onClick={onAdd} title="Add a Pokémon, with its moves and roll">
-        <span className="team-slot-mark" aria-hidden="true">+</span>
-        <span className="team-slot-hint">Add</span>
-      </button>
+      <DockButton size="bay" className="team-slot is-empty" onClick={onAdd} title="Add a Pokémon, with its moves and roll" label="Add" />
     );
   }
   // The full card: a slot is the one place there is room for the whole thing,

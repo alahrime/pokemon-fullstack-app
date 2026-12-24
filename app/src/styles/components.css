@@ -4509,24 +4509,143 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
 }
 /* The mark is a tile of its own, fixed size, dead centre — so a slot in a
    380px column and one in a 190px column carry the same object rather than
-   the same glyph at two apparent weights. */
-.team-slot-mark {
-  display: grid;
-  place-items: center;
+   the same glyph at two apparent weights. It is the dock's plus tile
+   (.dock-mark, below) at slot scale. */
+.team-slot .dock-mark {
   width: 46px;
   height: 46px;
   font-size: var(--size-h3);
-  line-height: 1;
-  border: var(--border-hairline) solid currentColor;
-  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
-  opacity: 0.75;
-  transition: opacity var(--dur-2) var(--ease-out);
 }
-.team-slot.is-empty:hover .team-slot-mark { opacity: 1; }
-.team-slot-hint {
+.team-slot .dock-label {
   font-size: var(--text-2xs);
   letter-spacing: var(--tracking-wider);
   text-transform: uppercase;
+}
+.team-slot.is-empty:focus-visible { color: var(--color-accent); border-color: var(--color-accent); }
+
+/* ── The commit family ─────────────────────────────────────────────────────
+   Every button that puts a Pokémon somewhere: the add modal's commit and its
+   Cancel, the roster form's "Add to slot", and the empty-slot docks. Built by
+   buttonClasses() in lib/buttonClasses.ts, which wires the states with
+   utilities; this is only the paint those utilities switch.
+
+   Anatomy: the 9px chamfer (`chamfer` utility), a lit rail along the top edge
+   that runs out from a quarter to full on approach — the same rail an engaged
+   chip shows — and two reticle brackets on the corners the chamfer leaves
+   square, which close in on hover and focus. On enable, once, the brackets
+   lock on from outside and the fill flashes (commit-arm / commit-lock); the
+   button then rests. Reduced motion collapses all of it to 1ms (tokens.css),
+   which still fires the animationend that clears the armed flag.
+
+   The three state variables are registered so they can be transitioned and
+   keyframed directly; unregistered (older engines) they simply snap. */
+@property --rk { syntax: '<length>'; inherits: true; initial-value: 7px; }
+@property --ro { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --rail { syntax: '<number>'; inherits: true; initial-value: 0.25; }
+
+.btn-commit {
+  /* A faint bevel over the fill, so the plate reads machined rather than flat. */
+  background: linear-gradient(180deg, color-mix(in srgb, #fff 14%, transparent), transparent 55%) var(--color-accent);
+  font-weight: 800;
+}
+.btn-commit:hover:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, #fff 14%, transparent), transparent 55%) var(--color-accent-600); }
+.btn-commit:active:not(:disabled) { background: var(--color-accent-700); }
+/* Disabled drops the fill and the bevel; the hatch (a utility) is the plate. */
+.btn-commit:disabled { background-color: transparent; }
+.btn-commit:disabled::after { display: none; }
+
+.btn-commit-alt {
+  background: color-mix(in srgb, var(--color-text) 3%, transparent);
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+}
+.btn-commit-alt:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 70%, transparent);
+}
+
+.btn-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  transition: --rk var(--dur-3) var(--ease-out), --ro var(--dur-2) var(--ease-out), --rail var(--dur-3) var(--ease-out);
+}
+/* Reticle: top-right and bottom-left, the square corners. currentColor, so on
+   the fill it is the label's own colour and holds the label's contrast. */
+.btn-fx::before {
+  content: '';
+  position: absolute;
+  inset: var(--rk);
+  opacity: var(--ro);
+  background:
+    linear-gradient(currentColor, currentColor) top right / 8px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) top right / 2px 8px no-repeat,
+    linear-gradient(currentColor, currentColor) bottom left / 8px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) bottom left / 2px 8px no-repeat;
+}
+/* Rail: starts past the chamfer so it does not run into the cut. */
+.btn-fx::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: var(--chamfer, 9px);
+  right: 0;
+  height: 2px;
+  background: currentColor;
+  opacity: 0.8;
+  scale: var(--rail) 1;
+  transform-origin: left;
+}
+
+@keyframes commit-arm {
+  0% { filter: brightness(1.5) saturate(1.25); }
+  100% { filter: none; }
+}
+@keyframes commit-lock {
+  0% { --rk: -6px; --ro: 0; --rail: 0; }
+  40% { --rk: 2px; --ro: 1; --rail: 1; }
+  75% { --rk: 3px; --ro: 1; --rail: 1; }
+  100% { --rk: 7px; --ro: 0; --rail: 0.25; }
+}
+
+/* The dock: an empty bay. Hairline-dashed frame over a faint hatch; the plus
+   tile is outlined at rest and fills solid — locks — on approach. */
+.btn-dock {
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-weight: 600;
+  border: var(--border-hairline) dashed var(--rule-strong);
+  border-radius: 0;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-accent) 5%, transparent) 0 6px, transparent 6px 12px);
+}
+.btn-dock:hover:not(:disabled),
+.btn-dock:focus-visible {
+  border-color: var(--color-accent);
+  background-color: color-mix(in srgb, var(--color-accent) 6%, transparent);
+}
+.dock-mark {
+  width: 22px;
+  height: 22px;
+  font-size: 1.1em;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.btn-dock:hover:not(:disabled) .dock-mark,
+.btn-dock:focus-visible .dock-mark {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--color-accent), 0 0 12px -2px var(--color-accent);
+}
+
+/* Why the commit is not available yet, beside it rather than in a tooltip. */
+.modal-foot-why {
+  margin-right: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -7,6 +7,7 @@ import { resolvePool, type Format } from '../../rules';
 import type { LeagueId } from '../../lib/types';
 import { ROSTER_SIZE, checkRoster, cpBounds, leagueCap, memberFromChoice, type RosterMember } from '../../tournament/roster';
 import { AddPokemonModal } from '../AddPokemonModal';
+import { CommitButton, DockButton } from '../CommitButton';
 import { RosterCard } from './RosterCard';
 
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -183,8 +184,9 @@ export function RosterForm({ tournament, format, league, initial, onSaved, onCan
                   </div>
                 </>
               ) : (
-                <button type="button" ref={i === firstIdx ? firstRef : undefined} className="btn"
-                  disabled={busy || pending !== null} onClick={() => setPicking(i)}>Add Pokémon</button>
+                <DockButton ref={i === firstIdx ? firstRef : undefined} label="Add Pokémon"
+                  disabled={busy || pending !== null} onClick={() => setPicking(i)}
+                  title={pending !== null ? `Finish slot ${pending.slot + 1} first` : undefined} />
               )}
             </li>
           ))}
@@ -205,8 +207,9 @@ export function RosterForm({ tournament, format, league, initial, onSaved, onCan
               Best Buddy
             </label>
             <div className="roster-slot-actions">
-              <button type="button" className="btn" onClick={cancelPending}>Cancel</button>
-              <button type="button" className="btn btn-primary" disabled={!cpOk} onClick={confirmPending}>Add to slot</button>
+              <CommitButton intent="secondary" size="sm" onClick={cancelPending}>Cancel</CommitButton>
+              {/* The hint under the CP field already says what is wrong; it is the button's description too. */}
+              <CommitButton size="sm" disabled={!cpOk} onClick={confirmPending} aria-describedby={cpOk ? undefined : 'roster-cp-hint'}>Add to slot</CommitButton>
             </div>
           </fieldset>
         )}

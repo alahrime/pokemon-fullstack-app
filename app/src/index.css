@@ -106,13 +106,21 @@
   min-height: 100vh;
 }
 
-/* The HUD's machined chamfer as a utility: `chamfer-9` cuts the top-left and
-   bottom-right corners at 9px, `chamfer-[0.5rem]` at any length. The cut is
-   exposed as --chamfer so a component's own pseudo-elements (an inset edge, a
-   lit notch) can follow the same diagonal. A clip-path cuts borders too, so
-   draw edges inside it (inset box-shadow) rather than with `border`. */
+/* Fixed-depth form of the same cut: `chamfer-9`, `chamfer-5`, or
+   `chamfer-[0.5rem]`. Sets --chamfer so a component's own pseudo-elements (an
+   inset edge, a lit notch) can follow the same diagonal, and reuses the
+   per-corner overrides above. This replaced the `.chamfer-9` / `.chamfer-5`
+   component classes, which emitted the identical rule a layer below. A
+   clip-path cuts borders too, so draw edges inside it (inset box-shadow). */
 @utility chamfer-* {
   --chamfer: calc(--value(integer) * 1px);
   --chamfer: --value([length]);
-  clip-path: polygon(var(--chamfer) 0, 100% 0, 100% calc(100% - var(--chamfer)), calc(100% - var(--chamfer)) 100%, 0 100%, 0 var(--chamfer));
+  clip-path: polygon(
+    var(--chamfer-tl, var(--chamfer)) 0,
+    100% 0,
+    100% calc(100% - var(--chamfer-br, var(--chamfer))),
+    calc(100% - var(--chamfer-br, var(--chamfer))) 100%,
+    0 100%,
+    0 var(--chamfer-tl, var(--chamfer))
+  );
 }

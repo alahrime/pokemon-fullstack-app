@@ -746,6 +746,12 @@ input[type='range'] { accent-color: var(--color-accent); }
    grew past it and then silently drifted. */
 .move-tile {
   position: relative;
+  /* The equipped sheen (::after) travels to translateX(120%). The chamfer's
+     clip-path hides it but does not stop it counting toward scroll overflow,
+     so the page grew sideways by up to 337px whenever it re-laid out mid-sweep.
+     clip, not hidden: it adds no scroll container, and nothing outside the
+     clip-path was visible anyway. */
+  overflow: clip;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -7360,12 +7366,7 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
    after that was noticed, so it introduces the shared classes instead of
    adding an eleventh and twelfth paste. Existing components are left as they
    were; retrofitting them is a separate cleanup, not this one. */
-.chamfer-9 {
-  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
-}
-.chamfer-5 {
-  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
-}
+/* `.chamfer-9` / `.chamfer-5` are now the `chamfer-*` utility in index.css. */
 
 /* — chat dock —
    A Messenger-style dock, fixed to the viewport rather than laid out in the

@@ -230,15 +230,14 @@ describe('the age question', () => {
 
     cleanup();
     const again = await mount();
-    // Signing in with email is untouched by the refusal…
+    // Signing in, by email or Discord, is untouched by the refusal…
     expect(again.container.querySelector('#email')).toBeTruthy();
-    // …but Discord, which creates an account on its way back, is closed.
-    expect(button(again.container, 'Discord')).toBeUndefined();
-    expect(text(again.container)).toMatch(/under 13 was given on this device/i);
-    // …but the create-account tab stays closed.
+    expect(button(again.container, 'Continue with Discord')).toBeTruthy();
+    // …but the create-account tab stays closed, Discord included.
     fireEvent.click(button(again.container, 'Create account')!);
     expect(again.container.querySelector('#birth-date')).toBeFalsy();
     expect(text(again.container)).toMatch(/at least 13/i);
+    expect(button(again.container, 'Discord')).toBeUndefined();
   });
 
   it('does not store an accepted date in the browser', async () => {
@@ -439,8 +438,9 @@ describe('signing in', () => {
     expect(text(container)).not.toMatch(/for a link to confirm the account/);
   });
 
-  /** Open the Discord step, give a date, and continue. */
+  /** From Create account: open the Discord step, give a date, and continue. */
   async function viaDiscord(container: HTMLElement, date: string) {
+    fireEvent.click(button(container, 'Create account')!);
     fireEvent.click(button(container, 'Continue with Discord')!);
     fireEvent.change(container.querySelector('#provider-birth-date') as HTMLInputElement, {
       target: { value: date },
@@ -450,39 +450,41 @@ describe('signing in', () => {
     });
   }
 
-  it('sends the provider button to signInWithOAuth once the date clears 13', async () => {
-    const { container, auth } = await mount();
-    await viaDiscord(container, '2000-05-04');
-    expect(auth.signInWithOAuth).toHaveBeenCalledTimes(1);
-    const arg = auth.signInWithOAuth.mock.calls[0][0] as { provider: string };
-    expect(arg.provider).toBe('discord');
-  });
-
-  /**
-   * The redirect creates a confirmed auth.users row with Discord's email in it,
-   * and signing out afterwards deletes nothing — so the age is asked before
-   * Discord is reached, on both tabs.
-   */
-  it('asks the date of birth before leaving for Discord, on either tab', async () => {
-    for (const tab of ['Sign in', 'Create account']) {
+  /** A returning trainer: the Sign in tab's button asks nothing, every visit. */
+  it('goes straight to Discord from the Sign in tab, asking no age', async () => {
+    for (let visit = 0; visit < 2; visit++) {
       const { container, auth } = await mount();
-      fireEvent.click(button(container, tab)!);
       await act(async () => {
         fireEvent.click(button(container, 'Continue with Discord')!);
       });
-      expect(auth.signInWithOAuth).not.toHaveBeenCalled();
-      expect(container.querySelector('#provider-birth-date')).toBeTruthy();
+      expect(container.querySelector('#provider-birth-date')).toBeFalsy();
+      expect(auth.signInWithOAuth).toHaveBeenCalledTimes(1);
+      const arg = auth.signInWithOAuth.mock.calls[0][0] as { provider: string };
+      expect(arg.provider).toBe('discord');
       cleanup();
     }
   });
 
-  it('never reaches Discord for an under-13, and closes it on both tabs', async () => {
+  it('asks the date of birth before Discord on the Create account tab', async () => {
+    const { container, auth } = await mountRegister();
+    await act(async () => {
+      fireEvent.click(button(container, 'Continue with Discord')!);
+    });
+    expect(auth.signInWithOAuth).not.toHaveBeenCalled();
+    expect(container.querySelector('#provider-birth-date')).toBeTruthy();
+  });
+
+  it('sends a newcomer on to Discord once the date clears 13', async () => {
+    const { container, auth } = await mount();
+    await viaDiscord(container, '2000-05-04');
+    expect(auth.signInWithOAuth).toHaveBeenCalledTimes(1);
+  });
+
+  it('never reaches Discord from Create account for an under-13, and closes it there', async () => {
     const { container, auth } = await mount();
     await viaDiscord(container, '2013-09-02'); // one day short of 13
     expect(auth.signInWithOAuth).not.toHaveBeenCalled();
     expect(localStorage.getItem('paragon.birth-date')).toBe('2013-09-02');
-    expect(button(container, 'Discord')).toBeUndefined();
-    fireEvent.click(button(container, 'Create account')!);
     expect(button(container, 'Discord')).toBeUndefined();
     expect(text(container)).toMatch(/at least 13/i);
   });
@@ -495,18 +497,27 @@ describe('signing in', () => {
     expect(localStorage.getItem('paragon.birth-date')).toBeNull();
   });
 
-  /** A device one person cleared must not wave the next one through. */
-  it('asks again on the next visit rather than remembering a pass', async () => {
+  /** A device one person cleared must not wave the next newcomer through. */
+  it('asks a newcomer again on the next visit rather than remembering a pass', async () => {
     const first = await mount();
     await viaDiscord(first.container, '2000-05-04');
     expect(localStorage.getItem('paragon.birth-date')).toBeNull();
     cleanup();
-    const again = await mount();
+    const again = await mountRegister();
     await act(async () => {
       fireEvent.click(button(again.container, 'Continue with Discord')!);
     });
     expect(again.auth.signInWithOAuth).not.toHaveBeenCalled();
     expect(again.container.querySelector('#provider-birth-date')).toBeTruthy();
+  });
+
+  it('carries no date across a Sign in redirect', async () => {
+    sessionStorage.setItem('paragon.provider-birth-date', '2000-05-04');
+    const { container } = await mount();
+    await act(async () => {
+      fireEvent.click(button(container, 'Continue with Discord')!);
+    });
+    expect(sessionStorage.getItem('paragon.provider-birth-date')).toBeNull();
   });
 
   it('carries the date across the redirect only to prefill the profile form', async () => {

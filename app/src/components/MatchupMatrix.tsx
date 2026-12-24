@@ -8,6 +8,7 @@ import type { MonBuild } from '../lib/teambuild';
 import type { LeagueId } from '../lib/types';
 import { SpeciesSearch } from './SpeciesSearch';
 import { Sprite } from './Sprite';
+import { DockButton } from './CommitButton';
 
 const TONE_LABEL = { rout: 'routed', lose: 'loses', close: 'close', win: 'wins', crush: 'crushes' } as const;
 
@@ -200,7 +201,7 @@ function AltRowView({ row, threats, onAdd, compared = false, onRemove }: {
         {compared && <span className="mx-tag">compared</span>}
         <span className="mx-actions">
           {onAdd && (
-            <button type="button" className="btn btn-sm mx-add" aria-label={`Add ${displayName(row.ref)} to the roster`} onClick={() => onAdd(row.ref)}>+</button>
+            <DockButton size="icon" className="mx-add" aria-label={`Add ${displayName(row.ref)} to the roster`} onClick={() => onAdd(row.ref)} />
           )}
           {onRemove && (
             <button type="button" className="btn btn-sm btn-ghost" aria-label={`Stop comparing ${displayName(row.ref)}`} onClick={onRemove}>✕</button>

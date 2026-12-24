@@ -84,6 +84,17 @@
   --ease-spring: var(--ease-spring);
 }
 
+/* The machined corner cut as a utility: opposite corners, `--chamfer` deep
+   (the HUD's 9px unless a component says otherwise, e.g. `[--chamfer:6px]`).
+   A utility rather than another pasted polygon, so markup can chamfer anything
+   and still beat a component rule's own clip-path. */
+@utility chamfer {
+  clip-path: polygon(
+    var(--chamfer, 9px) 0, 100% 0, 100% calc(100% - var(--chamfer, 9px)),
+    calc(100% - var(--chamfer, 9px)) 100%, 0 100%, 0 var(--chamfer, 9px)
+  );
+}
+
 #root {
   min-height: 100vh;
 }

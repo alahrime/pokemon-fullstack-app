@@ -8,8 +8,15 @@ type Move = FastMove | ChargeMove;
 export const PANEL_MAX_W = 720;
 /** Kept clear between the panel and the window (or clipping card) edge. */
 const PANEL_EDGE_GAP = 8;
-/** Long enough for the staggered entrance to finish; then it is idle. */
-const ENTER_MS = 700;
+/**
+ * Long enough for the staggered entrance to finish; then it is idle. Derived
+ * from the longest stagger and the tile animation's own duration (--dur-4,
+ * 460ms) with a frame of slack: a flat 700ms cut the last tiles' entrance
+ * short and they snapped in.
+ */
+const STAGGER_MS = 16;
+const STAGGER_CAP = 24;
+const ENTER_MS = STAGGER_CAP * STAGGER_MS + 460 + 60;
 
 const isFast = (m: Move): m is FastMove => 'energyGain' in m;
 
@@ -308,8 +315,8 @@ export function MovePicker({
                       role="option"
                       aria-selected={on}
                       data-cursor={i === live}
-                      className={`move-picker-row move-picker-tile group chamfer-9 grid h-16 w-full grid-rows-[auto_auto] content-center gap-2 px-2.5 text-left transition-[translate,scale,background-color,box-shadow] duration-(--dur-2) ease-out data-[cursor=true]:-translate-y-0.5 active:scale-[0.98] motion-reduce:translate-none motion-reduce:transition-none ${on ? 'is-active' : ''}`}
-                      style={{ ...moveTypeStyle(m.type ?? ''), ['--stagger' as string]: `${Math.min(i, 24) * 16}ms` }}
+                      className={`move-picker-row move-picker-tile group chamfer-9 grid h-16 w-full grid-rows-[auto_auto] content-center gap-2 px-2.5 text-left transition-[translate,scale,background-color,box-shadow] duration-(--dur-2) ease-out motion-safe:data-[cursor=true]:-translate-y-0.5 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${on ? 'is-active' : ''}`}
+                      style={{ ...moveTypeStyle(m.type ?? ''), ['--stagger' as string]: `${Math.min(i, STAGGER_CAP) * STAGGER_MS}ms` }}
                       onMouseEnter={() => setCursor(i)}
                       onClick={() => onPick(m)}
                     >

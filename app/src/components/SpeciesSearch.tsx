@@ -58,8 +58,15 @@ const OVERSCAN = 2;
 const LIST_EDGE_GAP = 16;
 /** A row and a half. Below this the grid stops being usable, so it overhangs instead. */
 export const MIN_LIST_H = GRID_PAD + Math.round(ROW_PITCH * 1.5);
-/** How long the opening stagger may run before tiles are left still. */
-const ENTER_MS = 700;
+/**
+ * How long the opening stagger may run before tiles are left still: the
+ * longest delay plus the tile animation (--dur-4, 460ms) and a frame of
+ * slack. A flat 700ms removed the class while the last row was mid-fade, and
+ * it snapped to full opacity (measured: tile 29 at 0.5, tile 36 at 0).
+ */
+const STAGGER_MS = 14;
+const STAGGER_CAP = 36;
+const ENTER_MS = STAGGER_CAP * STAGGER_MS + 460 + 60;
 const DEBOUNCE_MS = 120;
 
 /**
@@ -626,7 +633,7 @@ export function SpeciesSearch({
             ) : (
               <>random draw · <b>{results.length}</b></>
             )}
-            <span className="search-status-grid">
+            <span className="search-status-grid @max-[520px]/board:hidden">
               {cols}×{Math.max(1, Math.min(rowCount, Math.floor((boxH - GRID_PAD + TILE_GAP) / ROW_PITCH)))} view
             </span>
           </span>
@@ -708,7 +715,7 @@ export function SpeciesSearch({
                 height: TILE_H,
                 ['--t1' as string]: `var(--type-${t1}, var(--color-accent))`,
                 ['--t2' as string]: `var(--type-${t2}, var(--color-accent))`,
-                ['--stagger' as string]: `${Math.min(wi, 36) * 14}ms`,
+                ['--stagger' as string]: `${Math.min(wi, STAGGER_CAP) * STAGGER_MS}ms`,
               }}
             >
               <span className="search-tile-head">
@@ -730,13 +737,27 @@ export function SpeciesSearch({
                 <Sprite
                   sprite={r.species.sprite}
                   dex={r.species.dex}
-                  size={60}
+                  size={54}
                   shadow={r.shadow}
                   className="search-tile-sprite"
                 />
               </span>
+              {/* Base name, then the form on a line of its own. The form is what
+                  tells near-identical tiles apart — Gourgeist (Average) from
+                  (Small), a Shadow from its base — and on one ellipsised line
+                  it was the first thing cut. The text stays the full name, so
+                  a search for it still reads as one string. */}
               <span className="search-row-name group-aria-selected/tile:text-ink" title={r.name}>
-                {highlight(r.name, debounced)}
+                {(() => {
+                  const m = /^(.*?) (\(.+\))$/.exec(r.name);
+                  if (!m) return <span className="search-row-base">{highlight(r.name, debounced)}</span>;
+                  return (
+                    <>
+                      <span className="search-row-base">{highlight(m[1], debounced)}</span>
+                      <span className="search-row-form"> {highlight(m[2], debounced)}</span>
+                    </>
+                  );
+                })()}
               </span>
               {/* Typing is the fastest way to tell near-identical forms apart
                   while scanning; icons carry it without stealing name width. */}
@@ -745,7 +766,7 @@ export function SpeciesSearch({
                   <span
                     key={t}
                     // Chips pop on engage, the second a beat after the first.
-                    className="search-tile-type transition-transform duration-(--dur-2) ease-spring delay-(--chip-delay) group-aria-selected/tile:-translate-y-px group-aria-selected/tile:scale-110 motion-reduce:transition-none motion-reduce:group-aria-selected/tile:transform-none"
+                    className="search-tile-type transition-transform duration-(--dur-2) ease-spring delay-(--chip-delay) group-aria-selected/tile:-translate-y-px group-aria-selected/tile:scale-110 motion-reduce:transition-none motion-reduce:group-aria-selected/tile:translate-none motion-reduce:group-aria-selected/tile:scale-none"
                     style={{ ['--type' as string]: `var(--type-${t})`, ['--chip-delay' as string]: `${ti * 40}ms` }}
                   >
                     <TypeIcon type={t} size={14} />

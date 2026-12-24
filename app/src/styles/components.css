@@ -2391,16 +2391,18 @@ textarea.input { min-height: 90px; resize: vertical; }
   margin-right: 3px;
   font-style: normal;
   font-family: var(--font-mono);
-  font-size: 8px;
+  /* 9px floor and --text-muted: it labels a figure, so it is information,
+     and --text-faint is generated for 3:1 non-text contrast only. */
+  font-size: 9px;
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
-  color: var(--text-faint);
+  color: color-mix(in oklab, var(--text-muted) 55%, var(--color-text));
 }
 .move-picker-stats b { font-weight: 700; color: var(--color-text); }
 .move-picker-stab {
   padding: 1px 4px;
   font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: 9px;
   letter-spacing: var(--tracking-wide);
   color: var(--fx-ink);
   background: color-mix(in srgb, var(--fx) 12%, transparent);
@@ -3894,7 +3896,8 @@ button:disabled,
 /* Pokédex number: the one figure a bare hash should mean. */
 .search-row-dex {
   font-size: var(--text-2xs);
-  color: var(--text-faint);
+  /* Information, so --text-muted: --text-faint only clears 3:1 (non-text). */
+  color: var(--text-muted);
   letter-spacing: var(--tracking-wide);
   transition: color var(--dur-1) var(--ease-out);
 }
@@ -3914,18 +3917,20 @@ button:disabled,
 .search-row-rank i {
   font-style: normal;
   font-family: var(--font-body);
-  font-size: 8px;
+  font-size: 9px;
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
-  color: var(--text-faint);
+  /* On a tinted chip, so muted alone measured 3.5 (modernist) to 4.4 (midnight). */
+  color: color-mix(in oklab, var(--text-muted) 55%, var(--color-text));
 }
 
 .search-tile-art {
   position: relative;
   display: grid;
   place-items: center;
-  width: 64px;
-  height: 64px;
+  /* 56, down from 64, to make room for the form line under the name. */
+  width: 56px;
+  height: 56px;
   align-self: center;
 }
 /* A soft disc of the primary type behind the sprite, with a ring that
@@ -3947,17 +3952,35 @@ button:disabled,
 
 .search-row-name {
   /* Tight line box: centred text in a fixed-height tile, so the inherited
-     1.55 would only push the glyphs off their optical middle. */
+     1.55 would only push the glyphs off their optical middle. Two fixed
+     lines — base name, then form — so every tile spends the same height
+     whether it has a form or not, and the grid's row pitch holds. */
+  display: grid;
+  grid-template-rows: 15px 12px;
+  justify-items: center;
   max-width: 100%;
+  min-width: 0;
   font-size: var(--text-sm);
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 15px;
   letter-spacing: -0.01em;
   text-align: center;
+  transition: color var(--dur-1) var(--ease-out);
+}
+.search-row-base,
+.search-row-form {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transition: color var(--dur-1) var(--ease-out);
+}
+.search-row-form {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  line-height: 12px;
+  letter-spacing: 0.02em;
+  color: color-mix(in oklab, var(--text-muted) 55%, var(--color-text));
 }
 
 .search-row-meta {
@@ -4645,6 +4668,8 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
   box-shadow: var(--shadow-lg);
   clip-path: polygon(13px 0, 100% 0, 100% calc(100% - 13px), calc(100% - 13px) 100%, 0 100%, 0 13px);
   outline: none;
+  /* Eases between the wide picking state and the reading width. */
+  transition: width var(--dur-3) var(--ease-out);
 }
 
 .modal-head {
@@ -4783,10 +4808,13 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
 
 .btn-commit {
   /* A faint bevel over the fill, so the plate reads machined rather than flat. */
-  background: linear-gradient(180deg, color-mix(in srgb, #fff 14%, transparent), transparent 55%) var(--color-accent);
+  /* Built from the label's own colour rather than #fff, and kept faint: a
+     white bevel lightened the top band and took the label below 3.5:1 on
+     modernist. */
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-on-accent) 7%, transparent), transparent 45%) var(--color-accent);
   font-weight: 800;
 }
-.btn-commit:hover:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, #fff 14%, transparent), transparent 55%) var(--color-accent-600); }
+.btn-commit:hover:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--color-on-accent) 7%, transparent), transparent 45%) var(--color-accent-600); }
 .btn-commit:active:not(:disabled) { background: var(--color-accent-700); }
 /* Disabled drops the fill and the bevel; the hatch (a utility) is the plate. */
 .btn-commit:disabled { background-color: transparent; }
@@ -4883,7 +4911,8 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
   font-size: var(--text-2xs);
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
-  color: var(--text-muted);
+  /* Between muted and full text: muted measured 3.65:1 on modernist's foot. */
+  color: color-mix(in oklab, var(--text-muted) 55%, var(--color-text));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -9274,6 +9303,18 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
 
 /* The logging panel, as a modal: wide enough for both teams side by side. */
 .modal-panel.gt-modal { width: min(1080px, 100%); min-height: 0; }
+/* Choosing a Pokémon, before there is a build: wide enough for the results
+   board to be a board (9 across at 1440, 8 at 1024) rather than the 4x2 the
+   620px reading width left it, and a floor tall enough for three rows.
+   MODAL_PICK_LIST_H moves with this floor. The width eases back when a
+   species is picked, rather than jumping. */
+.modal-panel.is-picking {
+  width: min(1180px, 100%);
+  min-height: min(620px, 88vh);
+  min-height: min(620px, 88dvh);
+}
+@media (prefers-reduced-motion: reduce) { .modal-panel { transition: none; } }
+:root[data-motion='off'] .modal-panel { transition: none; }
 .gt-modal.is-backlog { border-color: var(--type-psychic); }
 .gt-modal .modal-body.gt-set { padding: var(--space-4) var(--space-5); }
 
@@ -10150,9 +10191,13 @@ button.bm-val:focus-visible { outline: var(--ring-width) solid var(--focus-ring)
   margin-left: 4px;
   padding-left: 8px;
   border-left: var(--border-hairline) solid var(--rule-hairline);
-  color: var(--text-faint);
+  /* Muted pulled toward text: muted alone measured 3.54:1 on modernist at
+     this size. Same mix as the modal foot's hint. */
+  color: color-mix(in oklab, var(--text-muted) 55%, var(--color-text));
 }
-@media (max-width: 520px) { .search-status-grid { display: none; } }
+/* Hidden by the board's own width (a container query in the markup), like
+   the key hints beside it: a viewport query missed the narrow board inside
+   the add-to-team modal. */
 .search-status-keys { display: inline-flex; align-items: center; gap: 5px; overflow: hidden; }
 .search-status kbd {
   font-family: var(--font-mono);
@@ -10176,8 +10221,9 @@ button.bm-val:focus-visible { outline: var(--ring-width) solid var(--focus-ring)
 }
 /* The keyboard/hover cursor: a lit frame that glides between tiles. Its width
    is one column's share of the row, so SpeciesSearch can step it a column by
-   translating a multiple of its own width plus the gap. It sits under the
-   tiles' faces and shows as their frame, brackets at two corners. */
+   translating a multiple of its own width plus the gap. It sits above the
+   tiles (z-index 2 over the grid's 1) as a frame: transparent in the middle,
+   brackets at two corners, a soft inset glow at the edges. */
 .search-cursor {
   --gap: 8px;
   position: absolute;
@@ -10197,27 +10243,49 @@ button.bm-val:focus-visible { outline: var(--ring-width) solid var(--focus-ring)
   transition: transform var(--dur-3) var(--ease-out);
 }
 /* One sweep down the board per new result set: the readout refreshing. */
+/* The sweep is a clip layer the size of the box's visible area (inset 0 in
+   the scroll box resolves to its client area at scroll 0, which is when a new
+   result set lands) with the band moving inside it. The band used to travel
+   to a fixed translateY(600px) straight in the scroll box, and transforms
+   count toward scroll overflow: a one-row result grew a scrollbar into 500px
+   of blank space for the length of the sweep. */
 .search-sweep {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: clip;
+  pointer-events: none;
+}
+.search-sweep::before {
+  content: '';
   position: absolute;
   left: 0;
   right: 0;
-  top: 0;
+  top: -60px;
   height: 60px;
-  z-index: 3;
-  pointer-events: none;
   opacity: 0;
   background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--fx) 12%, transparent) 85%, color-mix(in srgb, var(--fx) 45%, transparent) 99%, transparent);
   animation: search-sweep var(--dur-5) var(--ease-out) 1;
 }
 @keyframes search-sweep {
-  0% { transform: translateY(-60px); opacity: 0; }
+  0% { top: -60px; opacity: 0; }
   15% { opacity: 1; }
-  100% { transform: translateY(600px); opacity: 0; }
+  100% { top: 100%; opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .search-cursor { transition: none; }
+  /* The tile no longer lifts, so neither does the frame riding with it. */
+  .search-cursor { transition: none; margin-top: 0; }
   .search-sweep { display: none; }
 }
+/* The in-app motion switch. Its global rule collapses durations but not
+   delays, so with backwards fill the staggered tiles sat invisible until
+   their delay passed: half a second of pop-in with "motion off". */
+:root[data-motion='off'] .search-grid.is-entering .search-tile,
+:root[data-motion='off'] .search-status-led,
+:root[data-motion='off'] .search-sweep::before { animation: none; }
+:root[data-motion='off'] .search-tile.is-active,
+:root[data-motion='off'] .search-tile.is-active .search-tile-sprite { transform: none; }
+:root[data-motion='off'] .search-cursor { margin-top: 0; }
 .search-hit {
   background: none;
   color: var(--fx-ink);

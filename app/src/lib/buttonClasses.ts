@@ -42,7 +42,7 @@ const BASE =
   // box, which is why a ring at the default +2px offset never showed on a
   // chamfered button. 4px in also lands its corners inside the 9px cut, so the
   // ring reads as part of the chamfer rather than a rectangle over it.
-  'focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:shadow-none ' +
+  'focus-visible:outline-2 focus-visible:-outline-offset-4 ' +
   'motion-reduce:transition-none';
 
 const INTENT = {
@@ -50,7 +50,8 @@ const INTENT = {
     'btn-primary btn-commit uppercase tracking-[0.06em] ' +
     // On the accent fill the ring is the fill's own text colour, so its
     // contrast against the fill is the label's — AA by the theme generator.
-    'focus-visible:outline-(--color-on-accent) ' +
+    // The ring replaces the plate's shadow on the filled intents only.
+    'focus-visible:shadow-none focus-visible:outline-(--color-on-accent) ' +
     // Disabled is a hatched, outlined plate rather than a 40% ghost: the label
     // stays legible (muted text, not faded text) and the hatch says "offline".
     'disabled:opacity-100 disabled:cursor-not-allowed disabled:text-(--text-muted) ' +
@@ -62,12 +63,16 @@ const INTENT = {
     'data-armed:animate-[commit-arm_var(--dur-5)_var(--ease-out)_1]',
   secondary:
     'btn-secondary btn-commit-alt uppercase tracking-[0.06em] ' +
-    'focus-visible:outline-(--focus-ring) ' +
+    // This intent's hairline *is* an inset shadow. Focus used to replace it
+    // (a reset here, and futuristic.css's global .btn:focus-visible glow,
+    // which the chamfer clips to nothing), so the button read as shrinking
+    // into its ring. Re-stated as a utility, which outranks both layers.
+    'focus-visible:shadow-[inset_0_0_0_1px_var(--rule-strong)] focus-visible:outline-(--focus-ring) ' +
     'enabled:hover:text-(--color-accent) ' +
     'disabled:opacity-60 disabled:cursor-not-allowed',
   dock:
     'btn-dock ' +
-    'focus-visible:outline-(--focus-ring) ' +
+    'focus-visible:shadow-none focus-visible:outline-(--focus-ring) ' +
     'enabled:hover:text-(--color-accent) focus-visible:text-(--color-accent) ' +
     'disabled:opacity-60 disabled:cursor-not-allowed',
 } as const satisfies Record<ButtonIntent, string>;

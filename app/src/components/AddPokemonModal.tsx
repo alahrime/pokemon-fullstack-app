@@ -43,6 +43,15 @@ import type { IV, LeagueId } from '../lib/types';
  */
 export const MODAL_LIST_H = 300;
 
+/**
+ * The list height while still choosing — before a species is picked, when the
+ * panel widens to `.modal-panel.is-picking` so the results board shows 3 rows
+ * of 8–9 instead of 4x2 (the same eight options the old one-column list did).
+ * Three rows of the board (2x10 inset + 3x136 pitch - 8 gap = 420) against
+ * that state's 620px floor, less the same 198px of chrome as above.
+ */
+export const MODAL_PICK_LIST_H = 420;
+
 export interface AddPokemonChoice {
   ref: string;
   /** Empty means the league's rated set. */
@@ -186,7 +195,9 @@ export function AddPokemonModal({
   return createPortal(
     <div className="modal-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div
-        className="modal-panel"
+        // Wide while choosing, so the results board has room to be a board;
+        // back to the reading width once there is a build to edit.
+        className={`modal-panel ${sp ? '' : 'is-picking'}`.trim()}
         ref={panel}
         tabIndex={-1}
         role="dialog"
@@ -207,7 +218,7 @@ export function AddPokemonModal({
             includeShadow
             restrictTo={restrictTo}
             className="modal-search"
-            listHeight={MODAL_LIST_H}
+            listHeight={sp ? MODAL_LIST_H : MODAL_PICK_LIST_H}
           />
 
           {!sp && (

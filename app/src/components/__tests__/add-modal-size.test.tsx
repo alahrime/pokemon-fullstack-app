@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fireEvent } from '@testing-library/react';
 import { renderApp } from '../../test/render';
-import { AddPokemonModal, MODAL_LIST_H } from '../AddPokemonModal';
+import { AddPokemonModal, MODAL_LIST_H, MODAL_PICK_LIST_H } from '../AddPokemonModal';
 import { SpeciesSearch, LIST_H, MIN_LIST_H } from '../SpeciesSearch';
 
 /**
@@ -116,7 +116,9 @@ describe('SpeciesSearch — fitting the list to the room it has', () => {
   });
 
   it('asks for exactly the room the panel has, and no more', () => {
-    renderApp(<AddPokemonModal league="great" onCommit={() => {}} onClose={() => {}} />);
+    // An edit, so the panel is in its build phase at the reading width; the
+    // picking phase has its own, taller budget (tested below).
+    renderApp(<AddPokemonModal league="great" initial={{ ref: 'azumarill', chargeIds: [], fastIdx: 0, iv: { a: 0, d: 15, s: 15 } }} onCommit={() => {}} onClose={() => {}} />);
     const input = document.querySelector('.modal-search input') as HTMLInputElement;
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: 'a' } });
@@ -128,5 +130,26 @@ describe('SpeciesSearch — fitting the list to the room it has', () => {
     const floor = Number(block('.modal-panel').match(/min-height:\s*min\((\d+)px/)![1]);
     const CHROME = 46 + 51 + 16 + 40 + 16 + 29; // head, foot, body padding, search, clearance, status strip
     expect(MODAL_LIST_H + CHROME).toBeLessThanOrEqual(floor);
+  });
+
+  it('widens while choosing, and budgets the taller list against that floor', () => {
+    renderApp(<AddPokemonModal league="great" onCommit={() => {}} onClose={() => {}} />);
+    expect(document.querySelector('.modal-panel')!.classList.contains('is-picking')).toBe(true);
+    const input = document.querySelector('.modal-search input') as HTMLInputElement;
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: 'a' } });
+    const box = document.querySelector('.modal-search .search-dropdown .search-scroll') as HTMLElement;
+    expect(parseFloat(box.style.maxHeight)).toBeLessThanOrEqual(MODAL_PICK_LIST_H);
+
+    const rule = block('.modal-panel.is-picking');
+    expect(rule).toMatch(/width:\s*min\(1180px/);
+    const floor = Number(rule.match(/min-height:\s*min\((\d+)px/)![1]);
+    const CHROME = 46 + 51 + 16 + 40 + 16 + 29;
+    expect(MODAL_PICK_LIST_H + CHROME).toBeLessThanOrEqual(floor);
+  });
+
+  it('returns to the reading width once a species is being edited', () => {
+    renderApp(<AddPokemonModal league="great" initial={{ ref: 'azumarill', chargeIds: [], fastIdx: 0, iv: { a: 0, d: 15, s: 15 } }} onCommit={() => {}} onClose={() => {}} />);
+    expect(document.querySelector('.modal-panel')!.classList.contains('is-picking')).toBe(false);
   });
 });

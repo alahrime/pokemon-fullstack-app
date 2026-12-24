@@ -106,6 +106,15 @@
   min-height: 100vh;
 }
 
+/* The per-corner overrides do not inherit. Left inheriting, a field that
+   dropped its bottom-right cut (`[--chamfer-br:0px]`) passed that on to the
+   chamfered clear button inside it, which lost its own cut. `*` syntax with no
+   initial value keeps them unset by default, so the var() fallbacks above
+   still apply. --chamfer itself does inherit on purpose: chrome children
+   (the commit button's rail) read it to start past the cut. */
+@property --chamfer-tl { syntax: '*'; inherits: false; }
+@property --chamfer-br { syntax: '*'; inherits: false; }
+
 /* Fixed-depth form of the same cut: `chamfer-9`, `chamfer-5`, or
    `chamfer-[0.5rem]`. Sets --chamfer so a component's own pseudo-elements (an
    inset edge, a lit notch) can follow the same diagonal, and reuses the

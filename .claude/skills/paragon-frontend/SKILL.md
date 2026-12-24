@@ -90,6 +90,12 @@ diff afterwards means nothing. Here that floor is 0 of 12,060.
   back to zero.
 - **Lazy images** need `scrollIntoView` before they load; measuring first
   reports 0×0.
+- **A Tailwind class glued to a template interpolation never generates.**
+  `` `foo @container/board${x ? ' a' : ''}` `` reads to the scanner as one
+  token, so the utility is silently absent (measured: `container-type:
+  normal`). Keep a space before `${`. And v4 transforms set the separate
+  `scale` / `translate` / `rotate` properties, not `transform` — probe those
+  when checking that a utility applied.
 - **Careful with string-replacing CSS.** Matching the tail of a grouped
   selector (`.a,\n.b { … }`) leaves the head dangling on the new rule. Re-read
   the block after editing.

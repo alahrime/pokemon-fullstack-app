@@ -4807,15 +4807,25 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
 @property --rail { syntax: '<number>'; inherits: true; initial-value: 0.25; }
 
 .btn-commit {
-  /* A faint bevel over the fill, so the plate reads machined rather than flat. */
-  /* Built from the label's own colour rather than #fff, and kept faint: a
+  /* The plate's fill. On a light theme the raw accent is too pale under the
+     on-accent label — modernist measured 3.76:1 at 11px — so light schemes
+     take the accent darkened toward black: 5.43:1 on modernist, 5.95–7.77 on
+     paper, steel and ice. light-dark() keys off each theme's own
+     `color-scheme`, so a custom light theme gets it too, and dark themes keep
+     the accent exactly as before. Hover and press go darker still, as a
+     control on a light ground should; each step was measured >= 4.5:1. */
+  --commit-fill: light-dark(color-mix(in oklab, var(--color-accent) 85%, black), var(--color-accent));
+  --commit-fill-hover: light-dark(color-mix(in oklab, var(--color-accent) 78%, black), var(--color-accent-600));
+  --commit-fill-press: light-dark(color-mix(in oklab, var(--color-accent) 70%, black), var(--color-accent-700));
+  /* A faint bevel over the fill, so the plate reads machined rather than flat.
+     Built from the label's own colour rather than #fff, and kept faint: a
      white bevel lightened the top band and took the label below 3.5:1 on
      modernist. */
-  background: linear-gradient(180deg, color-mix(in srgb, var(--color-on-accent) 7%, transparent), transparent 45%) var(--color-accent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-on-accent) 7%, transparent), transparent 45%) var(--commit-fill);
   font-weight: 800;
 }
-.btn-commit:hover:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--color-on-accent) 7%, transparent), transparent 45%) var(--color-accent-600); }
-.btn-commit:active:not(:disabled) { background: var(--color-accent-700); }
+.btn-commit:hover:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--color-on-accent) 7%, transparent), transparent 45%) var(--commit-fill-hover); }
+.btn-commit:active:not(:disabled) { background: var(--commit-fill-press); }
 /* Disabled drops the fill and the bevel; the hatch (a utility) is the plate. */
 .btn-commit:disabled { background-color: transparent; }
 .btn-commit:disabled::after { display: none; }

@@ -1934,13 +1934,6 @@ textarea.input { min-height: 90px; resize: vertical; }
 }
 .chip-btn.move-chip.is-active::before { background: var(--move-tint); opacity: 1; height: 3px; }
 
-.move-picker-row.move-chip { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--move-tint) 70%, transparent); }
-.move-picker-row.move-chip:hover { background: color-mix(in srgb, var(--move-tint) 14%, transparent); }
-.move-picker-row.move-chip.is-active {
-  background: color-mix(in srgb, var(--move-tint) 28%, transparent);
-  box-shadow: inset 3px 0 0 var(--move-tint);
-}
-
 .fs-trigger.move-chip {
   background: linear-gradient(160deg, color-mix(in srgb, var(--move-tint) 22%, var(--surface-2)), color-mix(in srgb, var(--move-tint) 8%, var(--surface-1)));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--move-tint) 60%, var(--rule-strong)), inset 3px 0 0 var(--move-tint);
@@ -2195,9 +2188,22 @@ textarea.input { min-height: 90px; resize: vertical; }
   .search-help { column-count: 1; }
 }
 
-/* Move picker: overlays the panel instead of growing it, so browsing 152
-   Smeargle moves never moves the content underneath. */
-.move-picker { position: relative; margin-top: 4px; }
+/* ── Move picker ───────────────────────────────────────────────────────────
+   Overlays the panel instead of growing it, so browsing 152 Smeargle moves
+   never moves the content underneath. Opened, it is a readout in the species
+   search's language: a lit field, a status strip, and a board of chamfered
+   move tiles — column count from container queries on the panel (TSX), tint
+   from the move's type (--move-type, set by moveTypeStyle). Layout, lift and
+   the chamfer cut are utilities in MovePicker.tsx; the chrome that needs
+   pseudo-elements or several layered backgrounds lives here. Motion runs on
+   open and on approach only, on the --dur-* tokens, which reduced motion
+   collapses to zero. */
+.move-picker {
+  --fx: var(--color-accent);
+  --fx-ink: color-mix(in oklab, var(--fx) 40%, var(--color-text));
+  position: relative;
+  margin-top: 4px;
+}
 .move-picker-btn {
   width: 100%;
   display: flex;
@@ -2214,9 +2220,14 @@ textarea.input { min-height: 90px; resize: vertical; }
   background: transparent;
   border: var(--border-hairline) solid var(--rule-strong);
   clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  transition: color var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out), background var(--dur-2) var(--ease-out);
 }
 .move-picker-btn:hover,
-.move-picker-btn[aria-expanded='true'] { color: var(--color-accent); border-color: var(--color-accent); }
+.move-picker-btn[aria-expanded='true'] {
+  color: var(--fx-ink);
+  border-color: var(--fx);
+  background: color-mix(in srgb, var(--fx) 7%, transparent);
+}
 
 .move-picker-panel {
   position: absolute;
@@ -2227,38 +2238,259 @@ textarea.input { min-height: 90px; resize: vertical; }
   min-width: min(220px, 100%);
   padding: 7px;
   background: var(--surface-2);
-  border: var(--border-hairline) solid var(--color-accent);
-  box-shadow: 0 16px 40px rgb(0 0 0 / 0.55);
+  border: var(--border-hairline) solid color-mix(in srgb, var(--fx) 40%, var(--rule-strong));
+  box-shadow: var(--shadow-md), 0 0 26px -10px color-mix(in srgb, var(--fx) 60%, transparent);
 }
-.move-picker-input { width: 100%; height: 28px; font-size: var(--text-xs); }
-.move-picker-list {
-  list-style: none;
-  margin: 6px 0 0;
-  padding: 0;
-  max-height: 260px;
-  overflow-y: auto;
+/* The edge nearest the button is lit, so the panel reads as coming out of it. */
+.move-picker-panel::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  top: -1px;
+  height: 2px;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--fx), color-mix(in srgb, var(--fx) 0%, transparent));
 }
-.move-picker-row {
-  width: 100%;
+
+/* A rail draws along the field's foot while it has focus (--rail, set by a
+   has-[input:focus] utility on the wrapper). */
+.move-picker-field::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--fx), color-mix(in srgb, var(--fx) 0%, transparent));
+  transform: scaleX(var(--rail, 0));
+  transform-origin: left;
+  transition: transform var(--dur-4) var(--ease-out);
+}
+.move-picker-input { width: 100%; height: 30px; font-size: var(--text-xs); }
+
+.move-picker-status {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 4px 6px;
-  cursor: pointer;
-  text-align: left;
-  font-size: var(--text-xs);
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: 6px;
+  padding: 5px var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: color-mix(in oklab, var(--color-text) 72%, transparent);
+  background:
+    repeating-linear-gradient(90deg, var(--grid-line) 0 1px, transparent 1px 12px),
+    color-mix(in srgb, var(--fx) 5%, var(--surface-1));
+  border-block: var(--border-hairline) solid var(--rule-hairline);
+}
+.move-picker-status b { color: var(--fx-ink); font-weight: 800; }
+.move-picker-status-sub {
+  margin-left: 4px;
+  padding-left: 8px;
+  border-left: var(--border-hairline) solid var(--rule-hairline);
+}
+/* Lights once when the panel opens. */
+.move-picker-led {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  background: var(--fx);
+  box-shadow: 0 0 6px var(--fx);
+  clip-path: polygon(2px 0, 100% 0, 100% calc(100% - 2px), calc(100% - 2px) 100%, 0 100%, 0 2px);
+  animation: move-picker-led var(--dur-5) var(--ease-out) 1;
+}
+@keyframes move-picker-led { 0%, 40% { opacity: 0.2; } 20%, 60% { opacity: 1; } }
+.move-picker-keys { overflow: hidden; }
+.move-picker-keys kbd {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  padding: 1px 4px;
   color: var(--color-text);
-  background: transparent;
+  background: var(--surface-1);
+  border: var(--border-hairline) solid var(--rule-strong);
+  border-bottom-width: 2px;
+}
+
+.move-picker-scroll {
+  margin-top: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--fx) 45%, var(--rule-strong)) transparent;
+  /* A faint blueprint grid under the board, so the gaps read as a surface. */
+  background:
+    linear-gradient(var(--grid-line) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) 0 0 / 24px 24px;
+}
+
+/* ── Tiles ─────────────────────────────────────────────────────────────── */
+.move-picker-tile {
+  --tint: var(--move-type, var(--color-accent));
+  --tile-edge: color-mix(in srgb, var(--tint) 24%, var(--rule-hairline));
+  position: relative;
+  isolation: isolate;
+  cursor: pointer;
+  font-size: var(--text-xs);
+  color: color-mix(in oklab, var(--color-text) 86%, transparent);
   border: 0;
+  background:
+    linear-gradient(100deg, color-mix(in srgb, var(--tint) 12%, transparent), transparent 65%),
+    color-mix(in srgb, var(--surface-2) 70%, var(--surface-1));
+  /* The hairline is drawn inside the clip; a border would be cut at the
+     chamfered corners. The left rail is the move's type. */
+  box-shadow: inset 0 0 0 1px var(--tile-edge), inset 2px 0 0 color-mix(in srgb, var(--tint) 70%, transparent);
 }
-.move-picker-row:hover { background: color-mix(in srgb, var(--color-text) 9%, transparent); }
-.move-picker-row.is-active {
-  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
-  box-shadow: inset 2px 0 0 var(--color-accent);
+/* The rail along the foot: a stub at rest, full width when engaged. */
+.move-picker-tile::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--tint), color-mix(in srgb, var(--tint) 20%, transparent));
+  opacity: 0.5;
+  transform: scaleX(0.3);
+  transform-origin: left;
+  transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-2) var(--ease-out);
 }
-.move-picker-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.move-picker-stat { font-size: 10px; color: var(--text-faint); flex: none; }
+/* The chamfered corner gets a lit notch on approach. */
+.move-picker-tile::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 13px;
+  height: 13px;
+  background: linear-gradient(135deg, transparent 0 calc(50% - 1px), var(--tint) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
+  opacity: 0;
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+.move-picker-glyph {
+  background: color-mix(in srgb, var(--tint) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 40%, transparent);
+  transition: background var(--dur-2) var(--ease-out);
+}
+.move-picker-name { font-weight: 600; letter-spacing: -0.005em; transition: color var(--dur-1) var(--ease-out); }
+.move-picker-stats {
+  font-size: 10px;
+  color: var(--text-muted);
+  line-height: 1;
+}
+.move-picker-stats i {
+  margin-right: 3px;
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.move-picker-stats b { font-weight: 700; color: var(--color-text); }
+.move-picker-stab {
+  padding: 1px 4px;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: var(--tracking-wide);
+  color: var(--fx-ink);
+  background: color-mix(in srgb, var(--fx) 12%, transparent);
+}
+/* Equipped mark: a radio pip for the one fast move, a check for charged. */
+.move-picker-mark {
+  width: 10px;
+  height: 10px;
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+  transition: background var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
+}
+.move-picker-tile[aria-selected='true'] .move-picker-mark {
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1px var(--tint), 0 0 6px color-mix(in srgb, var(--tint) 70%, transparent);
+}
+.move-picker-tile[aria-selected='true'] .move-picker-mark.is-check {
+  background:
+    linear-gradient(var(--surface-1), var(--surface-1)) 2px 5px / 2px 2px no-repeat,
+    linear-gradient(var(--surface-1), var(--surface-1)) 4px 6px / 2px 2px no-repeat,
+    linear-gradient(var(--surface-1), var(--surface-1)) 6px 3px / 2px 4px no-repeat,
+    var(--tint);
+}
+
+/* Equipped: lit fill and a full rail, whatever the cursor is doing. */
+.move-picker-tile[aria-selected='true'] {
+  --tile-edge: color-mix(in srgb, var(--tint) 60%, transparent);
+  color: var(--color-text);
+  background:
+    linear-gradient(100deg, color-mix(in srgb, var(--tint) 30%, transparent), color-mix(in srgb, var(--tint) 6%, transparent) 80%),
+    var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--tile-edge), inset 3px 0 0 var(--tint);
+}
+.move-picker-tile[aria-selected='true']::after { transform: scaleX(1); opacity: 0.8; }
+
+/* Engaged: hover, or the keyboard cursor sitting on it. */
+.move-picker-tile[data-cursor='true'] {
+  --tile-edge: color-mix(in srgb, var(--tint) 70%, transparent);
+  color: var(--color-text);
+  background:
+    linear-gradient(100deg, color-mix(in srgb, var(--tint) 24%, transparent), transparent 80%),
+    var(--surface-2);
+}
+.move-picker-tile[data-cursor='true']::after { transform: scaleX(1); opacity: 1; }
+.move-picker-tile[data-cursor='true']::before { opacity: 1; }
+.move-picker-tile[data-cursor='true'] .move-picker-glyph { background: color-mix(in srgb, var(--tint) 34%, transparent); }
+
+/* The gliding frame: one lit outline that travels between tiles, placed from
+   the engaged tile's own box (offsetLeft/Top/Width/Height), lifted with it,
+   brackets at the two corners the chamfer leaves square and a glow in the
+   tile's type. Fades out when nothing is engaged. */
+.move-picker-cursor {
+  --tint: var(--move-type, var(--fx));
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  margin-top: -2px; /* rides with the engaged tile's 2px lift */
+  pointer-events: none;
+  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+  background:
+    linear-gradient(var(--tint), var(--tint)) top right / 12px 2px no-repeat,
+    linear-gradient(var(--tint), var(--tint)) top right / 2px 12px no-repeat,
+    linear-gradient(var(--tint), var(--tint)) bottom left / 12px 2px no-repeat,
+    linear-gradient(var(--tint), var(--tint)) bottom left / 2px 12px no-repeat;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 60%, transparent), inset 0 0 22px -6px color-mix(in srgb, var(--tint) 60%, transparent);
+  transition:
+    translate var(--dur-3) var(--ease-out),
+    width var(--dur-3) var(--ease-out),
+    height var(--dur-3) var(--ease-out),
+    opacity var(--dur-2) var(--ease-out);
+}
+.move-picker-cursor[data-state='off'] { opacity: 0; transition: none; }
+
+/* Entrance: once per opening (data-state flips to idle after it), staggered
+   along the reading order and capped so a long list does not keep you
+   waiting. Filtering does not replay it. */
+.move-picker-grid[data-state='opening'] .move-picker-tile {
+  animation: move-picker-tile-in var(--dur-4) var(--ease-out) backwards;
+  animation-delay: var(--stagger, 0ms);
+}
+@keyframes move-picker-tile-in {
+  from { opacity: 0; translate: 0 6px; filter: blur(2px); }
+}
 .move-picker-empty { padding: 8px 6px; font-size: var(--text-xs); color: var(--text-faint); }
+
+@media (prefers-reduced-motion: reduce) {
+  .move-picker-tile,
+  .move-picker-tile::after,
+  .move-picker-tile::before,
+  .move-picker-cursor,
+  .move-picker-field::after { transition: none; }
+  .move-picker-cursor { margin-top: 0; }
+  .move-picker-grid[data-state='opening'] .move-picker-tile,
+  .move-picker-led { animation: none; }
+}
+:root[data-motion='off'] :is(.move-picker-grid .move-picker-tile, .move-picker-led) { animation: none; }
 
 /* Jump-to-rank-1 control sits in the Adjust roll header. */
 .iv-max-btn {
@@ -5302,7 +5534,6 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
 .is-compact .moves-head { grid-area: 1 / 1; margin: 0; min-height: 0; }
 .is-compact .move-picker { grid-area: 1 / 2; margin: 0; }
 .is-compact .move-picker-btn { width: auto; padding: 2px 8px; }
-.is-compact .move-picker-panel { left: auto; width: min(280px, 80vw); }
 .is-compact .moves-grid { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 4px; }
 .is-compact .move-slot-note { display: none; }
 .is-compact .move-tile { flex-direction: row; align-items: center; gap: var(--space-3); padding: 4px 10px; }

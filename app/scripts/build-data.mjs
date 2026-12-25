@@ -488,6 +488,8 @@ for (const p of bases) {
     leagueRank,
     shadowLeagueRank: shadowRank,
     ...(formRule(p.formChange) ? { forms: formsOf(p) } : {}),
+    // Stardust, in thousands, to unlock a second charged move; 50 for most, so only the others are written.
+    ...(p.thirdMoveCost && p.thirdMoveCost !== 50000 ? { moveDust: p.thirdMoveCost / 1000 } : {}),
     ...(SHOWCASE_ONLY.has(p.speciesId) ? { showcaseOnly: true } : {}),
   });
 }
@@ -534,8 +536,9 @@ const out = { moves: moveTable, species };
 // A stable identity for this data build. Taken over the payload with the key
 // order the writer already fixes, so regenerating unchanged inputs yields the
 // same rev — `verify-data` asserts species.json is byte-identical across
-// rebuilds and this must not be what breaks it.
-const payload = JSON.stringify({ moves: out.moves, species: out.species });
+// rebuilds and this must not be what breaks it. Costs are left out: matches pin
+// this rev, and what a build costs changes nothing about how it fights.
+const payload = JSON.stringify({ moves: out.moves, species: out.species }, (k, v) => (k === 'moveDust' ? undefined : v));
 out.dataRev = createHash('sha256').update(payload).digest('hex').slice(0, 16);
 
 fs.writeFileSync(path.join(OUT, 'species.json'), JSON.stringify(out));

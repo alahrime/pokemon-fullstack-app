@@ -90,6 +90,17 @@ describe('the rankings row', () => {
   });
 });
 
+it('lays every row on its own typing, drawn once per page', () => {
+  const { container } = renderApp(<RankingsScreen />);
+  const rows = [...container.querySelectorAll('.rank-row')];
+  expect(rows).toHaveLength(25);
+  for (const r of rows) {
+    const types = r.querySelector('.ws')!.getAttribute('data-scene')!.split('/');
+    expect(types).toHaveLength(r.querySelectorAll('.rank-types .type-badge').length);
+    for (const t of types) expect(container.querySelectorAll(`#ws-${t}`)).toHaveLength(1);
+  }
+});
+
 describe('the team card splits when its own width allows', () => {
   it('asks the card, not the window', () => {
     // The same component is a 393px team slot, a 323px member of a discovered

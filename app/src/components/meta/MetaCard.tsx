@@ -1,12 +1,13 @@
-import { useCallback, useMemo, useRef, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { displayName, movesFor, parseRef, speciesOf } from '../../lib/data';
 import { chargeMoveStats, defaultSpreadFor, fastMoveStats } from '../../lib/engine';
 import { moveTypeStyle, typeIconUrl } from '../../lib/pokemonTypes';
 import { CATEGORY_BY_ID } from '../../lib/scenarios';
-import { ROLE_IDS } from '../../lib/meta';
+import { ROLE_IDS, eliteRoles } from '../../lib/meta';
 import type { CategoryId } from '../../lib/scenarios';
 import type { LeagueId } from '../../lib/types';
 import { Sprite } from '../Sprite';
+import { buildDust, dustLabel } from '../../lib/dust';
 import { MoveCounts } from '../MoveCounts';
 import { RoleIcon, SwordIcon } from '../Icons';
 import { TypeScene } from './TypeScene';
@@ -26,14 +27,16 @@ import { fmt } from './metaText';
  * Everything is read from the same calls the ranking used (`defaultSpreadFor`,
  * `movesFor`), so the card cannot describe a build that did not earn its place.
  * Pointer position travels as CSS variables, off the React path, for the foil.
+ *
+ * Memoised on its values: the whole ranking can be on the table, and the board
+ * re-renders several times a second while matchups are being fought.
  */
-export function MetaCard({
+export const MetaCard = memo(function MetaCard({
   refId,
   league,
   rank,
   score,
   cat,
-  elite,
   record,
   hero = false,
   selected = false,
@@ -45,17 +48,17 @@ export function MetaCard({
   rank: number;
   score: number;
   cat: CategoryId;
-  /** Roles within the head of their category; lit on the star row. */
-  elite: readonly CategoryId[];
   /** Wins and losses against the meta field, once simulated. */
   record: { wins: number; losses: number; of: number } | null;
   hero?: boolean;
   selected?: boolean;
-  onOpen: () => void;
+  onOpen: (ref: string) => void;
 }) {
   const el = useRef<HTMLButtonElement>(null);
   const sp = speciesOf(refId);
   const { shadow } = parseRef(refId);
+  // Roles within the head of their category; lit on the star row.
+  const elite = useMemo(() => eliteRoles(league, refId), [league, refId]);
   const moves = useMemo(() => (sp ? movesFor(sp, league, shadow) : null), [sp, league, shadow]);
   const spread = useMemo(() => (sp ? defaultSpreadFor(refId, league, true) : null), [sp, refId, league]);
 
@@ -86,14 +89,14 @@ export function MetaCard({
       style={{ ['--t1' as string]: `var(--type-${t1})`, ['--t2' as string]: `var(--type-${t2})` }}
       onPointerMove={onMove}
       onPointerLeave={onLeave}
-      onClick={onOpen}
+      onClick={() => onOpen(refId)}
       aria-label={`#${rank} ${name}, ${CATEGORY_BY_ID.get(cat)!.label} ${score} — open its matchups`}
     >
       <span className="mc-foil" aria-hidden="true" />
       <span className="mc-inner">
         <span className="mc-banner">
           <span className="numeric mc-rank">#{rank}</span>
-          <span className="mc-name">{name}</span>
+          <span className={`mc-name${name.length > 24 ? ' is-long is-longest' : name.length > 13 ? ' is-long' : ''}`}>{name}</span>
           {sp.types.map((t) => (
             <img key={t} className="mc-attr" src={typeIconUrl(t)} alt="" aria-hidden="true" loading="lazy" data-tip={`type|${t}|${sp.types.join(',')}`} />
           ))}
@@ -145,14 +148,19 @@ export function MetaCard({
           <span className="mc-roll">
             <i>CP</i>
             {spread.cp}
-            <i className="ml-2">IV</i>
-            {spread.a}/{spread.d}/{spread.s}
+            <span className="mc-dust" data-tip={`dust|${refId}`}>
+              <span aria-hidden="true">✨</span>
+              {dustLabel(buildDust(refId, league))}
+              <span className="sr-only"> stardust to build</span>
+            </span>
           </span>
         </span>
       </span>
     </button>
   );
-}
+}, (a, b) =>
+  a.refId === b.refId && a.league === b.league && a.rank === b.rank && a.score === b.score && a.cat === b.cat && a.hero === b.hero
+  && a.selected === b.selected && a.onOpen === b.onOpen && a.record?.wins === b.record?.wins && a.record?.losses === b.record?.losses);
 
 /** A move in two lines: its name and pace, then what it deals and what it costs (or, for a fast move, banks). */
 export function MoveRow({ type, name, tip, damage, energy, fast = false, children }: {
@@ -167,7 +175,7 @@ export function MoveRow({ type, name, tip, damage, energy, fast = false, childre
   return (
     <span className={`pc-move mc-move${fast ? ' pc-move-fast' : ''}`} style={moveTypeStyle(type)} data-tip={tip}>
       <img src={typeIconUrl(type)} alt="" loading="lazy" />
-      <span className="pc-move-name">{name}</span>
+      <span className={`pc-move-name${name.length > 14 ? ' is-long' : ''}`}>{name}</span>
       {children}
       <span className="numeric mc-move-stats">
         <span><SwordIcon size={11} /><b>{fmt(damage)}</b> dmg</span>

@@ -3,7 +3,7 @@ import { useAppState } from '../state/AppState';
 import { LEAGUE_BY_ID, parseRef, ratedFastIdx, speciesOf } from '../lib/data';
 import { defaultSpreadFor } from '../lib/engine';
 import { CATEGORIES, type CategoryId } from '../lib/scenarios';
-import { eliteRoles, metaField, metaRows, pairRatings, hasPair, ratingAt, typeShare, type ShieldView } from '../lib/meta';
+import { metaField, metaRows, pairRatings, hasPair, ratingAt, typeShare, type ShieldView } from '../lib/meta';
 import { ENGINE_REV } from '../lib/rankings';
 import { typeIconUrl } from '../lib/pokemonTypes';
 import { CardsIcon, GridIcon, RoleIcon, WebIcon } from '../components/Icons';
@@ -24,12 +24,12 @@ const VIEWS: { id: View; label: string; Icon: typeof GridIcon; blurb: string }[]
   { id: 'web', label: 'Counter web', Icon: WebIcon, blurb: 'Who answers whom: each Pokémon joined to its hardest counter' },
 ];
 
-const MAX_CARDS = 120;
 /**
- * Rows in one deal. A deal is always whole rows, so no card is ever left alone
- * on the last one, and wider screens get more cards rather than more gap.
+ * Cards under the top row after so many deals: about 30 at a time, rounded up
+ * to whole rows so none is left alone, until the whole ranking is down. Only
+ * the very last row can be short.
  */
-const rowsFor = (cols: number) => Math.max(cols >= 4 ? 6 : 1, Math.ceil(21 / cols));
+export const dealtAfter = (deals: number, cols: number, left: number) => Math.min(left, deals * cols * Math.ceil(30 / cols));
 
 /** How many cards the grid lays side by side, and how many ranks fit the top row. Read off the layout, so the CSS stays the only place a card's width is written. */
 function useDeckShape() {
@@ -81,11 +81,10 @@ export default function MetaBoard() {
 
   const rows = useMemo(() => metaRows(league, cat), [league, cat]);
   const field = useMemo(() => metaField(league), [league]);
-  const deal = cols * rowsFor(cols);
-  // The cap and the end of the ranking are both rounded down to a whole row.
-  const most = Math.floor((Math.min(MAX_CARDS, rows.length) - top) / cols) * cols;
-  const dealt = Math.min(deal * deals, most);
-  const cards = rows.slice(0, top + dealt);
+  const left = rows.length - top;
+  const dealt = dealtAfter(deals, cols, left);
+  const next = dealtAfter(deals + 1, cols, left) - dealt;
+  const cards = useMemo(() => rows.slice(0, top + dealt), [rows, top, dealt]);
   const cardRefs = useMemo(() => cards.map((r) => r.ref), [cards]);
   const simRows = useMemo(() => [...new Set([...field, ...cardRefs])], [field, cardRefs]);
   const graph = useMemo(() => metaField(league, drawn), [league, drawn]);
@@ -95,7 +94,11 @@ export default function MetaBoard() {
   const share = useMemo(() => typeShare(field, (r) => speciesOf(r)?.types ?? []), [field]);
   const category = CATEGORIES.find((c) => c.id === cat)!;
 
-  const recordOf = (ref: string) => {
+  const records = useMemo(() => {
+    void sim.done;
+    return new Map(cardRefs.map((ref) => [ref, recordOf(ref)]));
+
+    function recordOf(ref: string) {
     let wins = 0;
     let losses = 0;
     let of = 0;
@@ -108,7 +111,8 @@ export default function MetaBoard() {
       else if (v < 500) losses++;
     }
     return { wins, losses, of };
-  };
+    }
+  }, [cardRefs, field, league, shields, sim.done]);
 
   const report = useCallback(
     (ref: string) => {
@@ -228,21 +232,21 @@ export default function MetaBoard() {
           <ol className={`meta-podium is-top${top}`} aria-label={`Top ${top}`}>
             {podium.map((r, i) => (
               <li key={r.ref}>
-                <MetaCard hero={i < 3} refId={r.ref} league={league} rank={i + 1} score={r.score} cat={cat} elite={eliteRoles(league, r.ref)} record={recordOf(r.ref)} selected={open === r.ref} onOpen={() => setOpen(r.ref)} />
+                <MetaCard hero={i < 3} refId={r.ref} league={league} rank={i + 1} score={r.score} cat={cat} record={records.get(r.ref) ?? null} selected={open === r.ref} onOpen={setOpen} />
               </li>
             ))}
           </ol>
           <ol className="meta-grid" start={top + 1} ref={gridRef} key={`${league}-${cat}`}>
             {rest.map((r, i) => (
-              <li key={r.ref} style={{ ['--i' as string]: Math.min(i, 20) }}>
-                <MetaCard refId={r.ref} league={league} rank={i + top + 1} score={r.score} cat={cat} elite={eliteRoles(league, r.ref)} record={recordOf(r.ref)} selected={open === r.ref} onOpen={() => setOpen(r.ref)} />
+              <li key={r.ref} style={{ ['--i' as string]: Math.min(i % (cols * Math.ceil(30 / cols)), 20) }}>
+                <MetaCard refId={r.ref} league={league} rank={i + top + 1} score={r.score} cat={cat} record={records.get(r.ref) ?? null} selected={open === r.ref} onOpen={setOpen} />
               </li>
             ))}
           </ol>
           <div className="meta-more">
-            {dealt < most && (
-              <button type="button" className="btn btn-primary" onClick={() => setDeals((n) => n + 1)}>
-                <CardsIcon /> Deal {Math.min(deal, most - dealt)} more
+            {next > 0 && (
+              <button type="button" className="btn btn-primary" onClick={() => setDeals((n) => n + 1)} title={`${cards.length.toLocaleString()} of ${rows.length.toLocaleString()} on the table`}>
+                <CardsIcon /> Deal {next} more
               </button>
             )}
             <button type="button" className="btn btn-secondary" onClick={() => patch({ screen: 'rankings' })}>

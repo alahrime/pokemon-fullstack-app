@@ -8,6 +8,7 @@ import { typeIconUrl } from '../../lib/pokemonTypes';
 import { CATEGORY_BY_ID, type CategoryId } from '../../lib/scenarios';
 import type { LeagueId } from '../../lib/types';
 import { defenceOf, strongAgainst, TypeChips } from './TypeFacts';
+import { buildDust, dustLabel } from '../../lib/dust';
 import { ShieldPips } from './ShieldSeg';
 import { fmt, verdictOf } from './metaText';
 
@@ -20,6 +21,7 @@ import { fmt, verdictOf } from './metaText';
  *   type|fire|ghost,fire that type on a Pokémon, with its whole typing defending
  *   move|<ref>|<moveId>  a move as this Pokémon throws it
  *   role|<id>|<ref>      its place in a role
+ *   dust|<ref>           what its build costs
  *   record|<ref>         its record at each shield count
  *   match|<ref>|<foe>    a matchup at each shield count; a fourth part, `named`, titles it with both sides
  *
@@ -68,6 +70,23 @@ function content(key: string, league: LeagueId, field: readonly string[]): React
         <Facts rows={[['Damage', fmt(s.damage)], ['Energy', `${s.energy}`], ['Damage / energy', s.dpe.toFixed(2)], ...(c.buffs ? [['Effect', buffLabel(c)] as [string, string]] : [])]} />
         <p className="tip-note">{stab(c)}</p>
         {counts.length > 0 && <p className="tip-note">{counts.join(' - ')} {fast.name} to reach each throw. Leftover energy carries over.</p>}
+      </>
+    );
+  }
+  if (kind === 'dust') {
+    const d = buildDust(a, league);
+    const lvl = d.minLevel === d.maxLevel ? `${d.minLevel}` : `${d.minLevel} to ${d.maxLevel}`;
+    return (
+      <>
+        <Head title="Stardust to build" sub={dustLabel(d)} />
+        <Facts rows={[
+          [`Level 1 to ${lvl}`, dustLabel({ min: d.min - d.secondMove, max: d.max - d.secondMove })],
+          ...(d.secondMove ? [['Second charged move', `${d.secondMove / 1000}k`] as [string, string]] : []),
+        ]} />
+        <p className="tip-note">
+          {d.min === d.max ? 'The same for every IV spread: it runs to level 50.' : 'Low IVs reach a higher level under the CP cap, so they cost more; 15/15/15 costs least.'}
+          {parseRef(a).shadow && ' Shadows cost 20% more.'}
+        </p>
       </>
     );
   }

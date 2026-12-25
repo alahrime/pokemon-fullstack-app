@@ -4,6 +4,8 @@ import { renderApp } from '../../test/render';
 import { LandingScreen } from '../LandingScreen';
 import { LEAGUES, displayName, speciesOf } from '../../lib/data';
 import { summaryFor } from '../../lib/summary';
+import { buildDust, dustLabel, dustToLevel } from '../../lib/dust';
+import { dealtAfter } from '../MetaBoard';
 import { fitMatrix } from '../../components/meta/MetaMatrix';
 import { layoutWeb } from '../../components/meta/MetaWeb';
 import { defenceOf } from '../../components/meta/TypeFacts';
@@ -74,13 +76,14 @@ describe('the live board', () => {
     const dealt = () => b.querySelectorAll('.meta-grid > li').length;
     const deal = () => [...b.querySelectorAll<HTMLButtonElement>('.meta-more .btn')].find((x) => /Deal/.test(x.textContent ?? ''));
     let before = 0;
-    while (deal()) {
+    for (let k = 0; k < 5; k++) {
       expect(dealt() % 3).toBe(0);
-      expect(dealt()).toBeGreaterThan(before);
+      expect(dealt() - before).toBe(30);
       before = dealt();
       fireEvent.click(deal()!);
     }
-    expect(dealt() % 3).toBe(0);
+    // Past the 120 the table used to stop at.
+    expect(dealt()).toBe(180);
   });
 
   it('puts damage and energy on each move, and explains it in one tooltip that Escape dismisses', async () => {
@@ -186,6 +189,35 @@ it('fits all 200 across a desktop, and scrolls on touch rather than shrink past 
   for (const w of [1392, 1857]) { const f = fitMatrix(w, 200, false); expect(f.head + f.cell * 200).toBeLessThanOrEqual(w); }
   expect(fitMatrix(1857, 24, false)).toMatchObject({ cell: 56, tiers: 1 });
   expect(fitMatrix(340, 200, true).cell).toBe(20);
+});
+
+it('deals about 30 at a time in whole rows, and ends with every card down', () => {
+  for (const cols of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const left = 1150;
+    let deals = 1;
+    for (; dealtAfter(deals, cols, left) < left; deals++) {
+      const step = dealtAfter(deals, cols, left) - dealtAfter(deals - 1, cols, left);
+      expect(step % cols).toBe(0);
+      expect(step).toBeGreaterThanOrEqual(30);
+      expect(step).toBeLessThan(30 + cols);
+    }
+    expect(dealtAfter(deals + 1, cols, left)).toBe(left);
+  }
+});
+
+it('prices a build from the power-up table, the IVs and the second move', () => {
+  // The totals players know: 270k to 40, 520k to 50, a fifth more for a Shadow, and nothing for a Best Buddy's 51.
+  expect([dustToLevel(1), dustToLevel(20), dustToLevel(40), dustToLevel(50), dustToLevel(51)]).toEqual([0, 45_000, 270_000, 520_000, 520_000]);
+  expect(dustToLevel(50, true)).toBe(624_000);
+  for (const ref of metaField('great')) {
+    const d = buildDust(ref, 'great');
+    expect(d.min).toBeLessThanOrEqual(d.max);
+    expect(d.maxLevel).toBeLessThanOrEqual(50);
+  }
+  // No cap in Master, so every spread runs to 50 and there is no range.
+  const m = buildDust(metaField('master')[0], 'master');
+  expect(m.min).toBe(m.max);
+  expect(dustLabel({ min: 119_600, max: 147_000 })).toBe('120–147k');
 });
 
 it('reads a dual typing as one defence', () => {

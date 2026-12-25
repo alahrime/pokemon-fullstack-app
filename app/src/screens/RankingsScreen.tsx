@@ -12,6 +12,7 @@ import { MoveCounts } from '../components/MoveCounts';
 import { defaultSpreadFor } from '../lib/engine';
 import type { LeagueId } from '../lib/types';
 import { Sprite } from '../components/Sprite';
+import { WideScene, WideSceneDefs } from '../components/meta/TypeScene';
 import { TypeBadge } from '../components/TypeBadge';
 import { SegButton, SegGroup } from '../components/Seg';
 import { Pager } from '../components/Pager';
@@ -52,9 +53,13 @@ function Row({ row, i, n, max, league, expanded, onToggle }: {
       <tr
         className={`rank-row${expanded ? ' is-open' : ''}`}
         onClick={onToggle}
-        style={{ ['--row-i' as string]: n }}
+        style={{ ['--row-i' as string]: n, ['--t1' as string]: `var(--type-${sp?.types[0]})`, ['--t2' as string]: `var(--type-${sp?.types[1] ?? sp?.types[0]})` }}
       >
-        <td className="numeric rank-pos">{i}</td>
+        <td className={`numeric rank-pos${i <= 3 ? ` is-p${i}` : ''}`}>
+          {/* Lies under the whole row. In this cell rather than on the row, since not every browser positions against a table row. */}
+          {sp && <WideScene types={sp.types} />}
+          <span className="rank-no">{i}</span>
+        </td>
         <td>
           {/* The row had a 30px sprite and nothing but a name beside it, which
               wasted the width the table already had. At 56px with the rated
@@ -104,7 +109,7 @@ function Row({ row, i, n, max, league, expanded, onToggle }: {
           {row.score}
           <Bar value={row.score} max={max} />
         </td>
-        <td className="numeric text-muted">{row.pvpokeRank === null ? '—' : `#${row.pvpokeRank}`}</td>
+        <td className="numeric rank-pv">{row.pvpokeRank === null ? '—' : `#${row.pvpokeRank}`}</td>
         <td
           className={`numeric rank-delta${row.delta === null ? '' : Math.abs(row.delta) < 10 ? '' : row.delta > 0 ? ' is-up' : ' is-down'}`}
           title={row.delta === null ? undefined : 'Places higher (+) or lower (−) than PvPoke ranks it'}
@@ -112,7 +117,7 @@ function Row({ row, i, n, max, league, expanded, onToggle }: {
           {row.delta === null ? '—' : row.delta === 0 ? '—' : `${row.delta > 0 ? '+' : ''}${row.delta}`}
         </td>
         <td className="numeric">
-          {gain > 0 ? <span className="rank-gain">+{gain}</span> : <span className="text-faint">—</span>}
+          {gain > 0 ? <span className="rank-gain">+{gain}</span> : <span className="rank-none">—</span>}
         </td>
       </tr>
       {expanded && (
@@ -292,7 +297,8 @@ export function RankingsScreen() {
         className="pager-top"
       />
 
-      <div className="table-scroll">
+      <WideSceneDefs types={[...new Set(slice.flatMap((r) => speciesOf(r.ref)?.types ?? []))]} />
+      <div className="table-scroll rank-scroll">
         <table className="table rankings-table">
           {/* Explicit columns, because auto layout kept handing the surplus to
               the widest column — the Pokemon one — where it read as a void

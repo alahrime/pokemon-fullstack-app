@@ -1,5 +1,5 @@
 import { memo, type CSSProperties, type ReactNode } from 'react';
-import type { PokemonType } from '../../lib/pokemonTypes';
+import { typeIconUrl, type PokemonType } from '../../lib/pokemonTypes';
 
 /**
  * The place a Pokémon stands, drawn from its typing: flames for Fire, leaves
@@ -586,6 +586,51 @@ const motes = (t: PokemonType, spots: typeof SPOTS_A | typeof SPOTS_B) => (
     {spots.map(([x, y, s, r]) => <g key={x} transform={`translate(${x} ${y}) rotate(${r}) scale(${s})`}>{SCENES[t].mote}</g>)}
   </g>
 );
+
+/**
+ * The same scenes as a frieze, for rows far wider than they are tall.
+ *
+ * Each type's scene is laid beside its mirror image, so it repeats without a
+ * seam at any width. They are patterns, drawn once per page here and referred
+ * to by every row, which costs a row three elements rather than two hundred.
+ * The motes repeat on their own, shorter period, so the eye finds no tile.
+ */
+export function WideSceneDefs({ types }: { types: readonly string[] }) {
+  return (
+    <svg className="ts ws-defs" width="0" height="0" aria-hidden="true" focusable="false">
+      {(types as PokemonType[]).map((t) => (
+        <g key={t} style={tint(t)}>
+          <pattern id={`ws-${t}`} patternUnits="userSpaceOnUse" width="800" height="300">
+            {['', 'translate(800 0) scale(-1 1)'].map((flip) => (
+              <g key={flip} transform={flip || undefined}><svg width="400" height="300" viewBox="0 0 400 300">{SCENES[t].ground}{DETAIL[t]}</svg></g>
+            ))}
+          </pattern>
+          <pattern id={`ws-air-${t}`} patternUnits="userSpaceOnUse" width="530" height="300">
+            {([[60, 130, 1.1, -14], [168, 84, 0.8, 20], [262, 150, 0.9, 8], [350, 92, 1.2, -8], [468, 128, 0.7, 24]] as const).map(([x, y, s, r]) => (
+              <g key={x} transform={`translate(${x} ${y}) rotate(${r}) scale(${s})`}>{SCENES[t].mote}</g>
+            ))}
+          </pattern>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/** One row's strip of the frieze; needs `WideSceneDefs` on the page for its types. */
+export const WideScene = memo(function WideScene({ types }: { types: readonly string[] }) {
+  return (
+    <span className={`ts ws${types[1] ? ' is-dual' : ''}`} data-scene={types.join('/')} aria-hidden="true">
+      {types.map((t, i) => (
+        // From y 50: the sky above that is empty, and a row is short.
+        <svg key={t} className={`ts-ground${i ? ' is-second' : ''}`} viewBox="0 50 4800 250" preserveAspectRatio="xMinYMax slice" focusable="false">
+          <rect width="4800" height="300" fill={`url(#ws-${t})`} />
+          <rect width="4800" height="300" fill={`url(#ws-air-${t})`} />
+        </svg>
+      ))}
+      <span className="ws-mark">{types.map((t) => <img key={t} src={typeIconUrl(t)} alt="" loading="lazy" />)}</span>
+    </span>
+  );
+});
 
 export const TypeScene = memo(function TypeScene({ types }: { types: readonly string[] }) {
   const [t1, t2] = types as PokemonType[];

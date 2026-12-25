@@ -2,8 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { act, fireEvent, waitFor } from '@testing-library/react';
 import { renderApp } from '../../test/render';
 import { LandingScreen } from '../LandingScreen';
-import { LEAGUES, displayName } from '../../lib/data';
+import { LEAGUES, displayName, speciesOf } from '../../lib/data';
 import { summaryFor } from '../../lib/summary';
+import { defenceOf } from '../../components/meta/TypeFacts';
 import { keyMatchups, metaField, metaRows, META_N, pairRatings, ratingAt } from '../../lib/meta';
 
 /**
@@ -64,6 +65,44 @@ describe('the live board', () => {
     ]);
   });
 
+  it('deals whole rows, so no card is left alone on the last one', async () => {
+    const { container } = renderApp(<LandingScreen />);
+    const b = await board(container);
+    // jsdom has no layout, so the board assumes three columns.
+    const dealt = () => b.querySelectorAll('.meta-grid > li').length;
+    const deal = () => [...b.querySelectorAll<HTMLButtonElement>('.meta-more .btn')].find((x) => /Deal/.test(x.textContent ?? ''));
+    let before = 0;
+    while (deal()) {
+      expect(dealt() % 3).toBe(0);
+      expect(dealt()).toBeGreaterThan(before);
+      before = dealt();
+      fireEvent.click(deal()!);
+    }
+    expect(dealt() % 3).toBe(0);
+  });
+
+  it('puts damage and energy on each move, and explains it in one tooltip that Escape dismisses', async () => {
+    const { container } = renderApp(<LandingScreen />);
+    const b = await board(container);
+    const move = b.querySelector('.mc-move:not(.pc-move-fast)')!;
+    expect(move.textContent).toMatch(/[\d.]+ dmg\d+ energy/);
+    fireEvent.pointerOver(move);
+    const tip = document.body.querySelector('[role="tooltip"]')!;
+    expect(tip.textContent).toContain(move.querySelector('.pc-move-name')!.textContent);
+    expect(tip.textContent).toContain('Damage / energy');
+    fireEvent.pointerOver(b.querySelector('.mc-type')!);
+    expect(document.body.querySelectorAll('[role="tooltip"]')).toHaveLength(1);
+    expect(document.body.querySelector('[role="tooltip"]')!.textContent).toContain('Weak to');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+  });
+
+  it('draws a scene for every card, from its own typing', async () => {
+    const { container } = renderApp(<LandingScreen />);
+    const b = await board(container);
+    for (const c of b.querySelectorAll('.mc')) expect(c.querySelector('.ts')!.getAttribute('data-scene')).toBe(speciesOf(c.getAttribute('data-ref')!)!.types.join('/'));
+  });
+
   it('opens a dossier with the full key-wins and key-losses grids, and walks the field from it', async () => {
     const { container } = renderApp(<LandingScreen />);
     const b = await board(container);
@@ -113,4 +152,11 @@ describe('pair ratings', () => {
     ab.forEach((x, i) => expect(x + ba[i]).toBe(1000));
     expect(pairRatings('great', a, a)).toEqual([500, 500, 500]);
   });
+});
+
+it('reads a dual typing as one defence', () => {
+  const { weak, resist } = defenceOf(['fire', 'flying']);
+  expect(weak[0]).toEqual({ type: 'rock', mult: 1.6 * 1.6 });
+  expect(weak.map((w) => w.type).sort()).toEqual(['electric', 'rock', 'water']);
+  expect(resist.map((w) => w.type)).toContain('ground');
 });

@@ -5,7 +5,7 @@ import { TypeIcon } from '../components/TypeBadge';
 import { Pager } from '../components/Pager';
 import { SearchField } from '../components/SearchField';
 import { CHARGE_MOVES, FAST_MOVES } from '../lib/data';
-import { chargeMoveStats, fastMoveStats } from '../lib/engine';
+import { buffLabel, chargeMoveStats, fastMoveStats } from '../lib/engine';
 import type { ChargeMove, FastMove } from '../lib/types';
 
 type Kind = 'fast' | 'charge';
@@ -237,17 +237,6 @@ const CHARGE_COLS: Col<ChargeMove>[] = [
     render: (m) => (m.buffs ? buffLabel(m) : '—'),
   },
 ];
-
-function buffLabel(m: ChargeMove): string {
-  const b = m.buffs!;
-  const parts: string[] = [];
-  const sign = (n: number) => (n > 0 ? `+${n}` : `${n}`);
-  if (b.atkStage) parts.push(`${sign(b.atkStage)} atk`);
-  if (b.defStage) parts.push(`${sign(b.defStage)} def`);
-  const who = b.target === 'self' ? 'self' : 'foe';
-  const odds = b.chance >= 1 ? '' : ` ${Math.round(b.chance * 100)}%`;
-  return `${parts.join(' ')} ${who}${odds}`;
-}
 
 /** Name, type and archetype, matched as plain substrings. */
 function matches(m: FastMove | ChargeMove, q: string): boolean {

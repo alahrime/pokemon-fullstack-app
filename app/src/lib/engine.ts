@@ -544,6 +544,18 @@ export function chargeMoveStats(m: ChargeMove): ChargeMoveStats {
   return { damage, energy: m.energy, dpe: m.energy > 0 ? damage / m.energy : 0 };
 }
 
+/** A charged move's stat change in a few words: `+1 atk self 10%`. */
+export function buffLabel(m: ChargeMove): string {
+  const b = m.buffs!;
+  const parts: string[] = [];
+  const sign = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+  if (b.atkStage) parts.push(`${sign(b.atkStage)} atk`);
+  if (b.defStage) parts.push(`${sign(b.defStage)} def`);
+  const who = b.target === 'self' ? 'self' : 'foe';
+  const odds = b.chance >= 1 ? '' : ` ${Math.round(b.chance * 100)}%`;
+  return `${parts.join(' ')} ${who}${odds}`;
+}
+
 /**
  * How many fast moves each successive charge move costs.
  *

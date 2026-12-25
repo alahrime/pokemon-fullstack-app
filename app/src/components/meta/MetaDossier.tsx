@@ -1,44 +1,51 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { SegButton, SegGroup } from '../Seg';
 import { displayName, movesFor, parseRef, speciesOf } from '../../lib/data';
-import { defaultSpreadFor } from '../../lib/engine';
-import { keyMatchups, roleProfile, shieldLabel, SHIELD_VIEWS, type KeyMatchup, type ShieldView } from '../../lib/meta';
+import { buffLabel, chargeMoveStats, defaultSpreadFor, fastMoveStats } from '../../lib/engine';
+import { keyMatchups, roleProfile, type KeyMatchup, type ShieldView } from '../../lib/meta';
 import { toneOf } from '../../lib/matchupMatrix';
-import { moveTypeStyle } from '../../lib/pokemonTypes';
 import type { LeagueId } from '../../lib/types';
 import { Sprite } from '../Sprite';
 import { TypeBadge } from '../TypeBadge';
 import { MoveCounts } from '../MoveCounts';
+import { FlipIcon, SwordIcon, TableIcon } from '../Icons';
+import { MoveRow } from './MetaCard';
+import { ShieldSeg } from './ShieldSeg';
+import { defenceOf, TypeChips } from './TypeFacts';
+import { TypeScene } from './TypeScene';
+import { verdictOf } from './metaText';
 import { RoleRadar } from './RoleRadar';
 
 /** One opponent in a key-wins or key-losses grid: who, how hard, and at which shield counts. */
-function MatchupTile({ m, onPick }: { m: KeyMatchup; onPick: (ref: string) => void }) {
+function MatchupTile({ m, me, onPick }: { m: KeyMatchup; me: string; onPick: (ref: string) => void }) {
   const sp = speciesOf(m.ref);
   if (!sp) return null;
   const t = toneOf(m.rating);
+  const flips = m.ratings.some((r) => r > 500) && m.ratings.some((r) => r < 500);
   return (
     <button
       type="button"
       className={`km-tile is-${t}`}
       onClick={() => onPick(m.ref)}
-      title={`${displayName(m.ref)} — ${m.ratings.map((r, i) => `${i}S ${r}`).join(' · ')}`}
+      data-tip={`match|${me}|${m.ref}`}
+      aria-label={`${displayName(m.ref)}, meta rank ${m.metaRank}. ${m.ratings.map((r, i) => `${i} shield${i === 1 ? '' : 's'}: ${verdictOf(r)}`).join('. ')}`}
       style={{ ['--t1' as string]: `var(--type-${sp.types[0]})` }}
     >
       <span className="numeric km-meta">#{m.metaRank}</span>
+      {flips && <span className="km-flip" aria-hidden="true"><FlipIcon size={12} /></span>}
       <Sprite sprite={sp.sprite} dex={sp.dex} size={52} shadow={parseRef(m.ref).shadow} />
       <span className="km-name">{displayName(m.ref)}</span>
       <span className="numeric km-rating">{m.rating}</span>
       <span className="km-pips" aria-hidden="true">
         {m.ratings.map((r, i) => (
-          <span key={i} className={`km-pip is-${toneOf(r)}`} />
+          <span key={i} className={`numeric km-pip is-${toneOf(r)}`}>{i}</span>
         ))}
       </span>
     </button>
   );
 }
 
-function KeyGrid({ title, kind, list, onPick }: { title: string; kind: 'win' | 'loss'; list: KeyMatchup[]; onPick: (ref: string) => void }) {
+function KeyGrid({ title, kind, me, list, onPick }: { title: string; kind: 'win' | 'loss'; me: string; list: KeyMatchup[]; onPick: (ref: string) => void }) {
   return (
     <section className={`km-group is-${kind}`}>
       <header className="km-head">
@@ -47,7 +54,7 @@ function KeyGrid({ title, kind, list, onPick }: { title: string; kind: 'win' | '
       </header>
       {list.length ? (
         <div className="km-grid">
-          {list.map((m) => <MatchupTile key={m.ref} m={m} onPick={onPick} />)}
+          {list.map((m) => <MatchupTile key={m.ref} m={m} me={me} onPick={onPick} />)}
         </div>
       ) : (
         <p className="text-faint text-sm">None in the field at this shield count.</p>
@@ -90,6 +97,15 @@ export function MetaDossier({
   const close = useRef<HTMLButtonElement>(null);
   const sp = speciesOf(refId);
   const { shadow } = parseRef(refId);
+  const { weak, resist } = useMemo(() => defenceOf(sp?.types ?? []), [sp]);
+  // Each stat against the field: how full its bar is, and where it places.
+  const stats = useMemo(() => {
+    const of = [...new Set([refId, ...field])].map((r) => defaultSpreadFor(r, league, true));
+    const mine = defaultSpreadFor(refId, league, true);
+    return ([['Attack', 'atk'], ['Defense', 'def'], ['HP', 'hp']] as const).map(([label, k]) => ({
+      label, k, value: mine[k], share: mine[k] / Math.max(...of.map((s) => s[k])), place: 1 + of.filter((s) => s[k] > mine[k]).length, of: of.length,
+    }));
+  }, [refId, league, field]);
   const profile = useMemo(() => roleProfile(league, refId), [league, refId]);
   const km = useMemo(() => keyMatchups(league, refId, field, shields), [league, refId, field, shields]);
   const moves = useMemo(() => (sp ? movesFor(sp, league, shadow) : null), [sp, league, shadow]);
@@ -130,7 +146,7 @@ export function MetaDossier({
         <header className="dossier-head">
           <div className="dossier-id">
             <span className="dossier-art">
-              <span className="mc-art-rays" aria-hidden="true" />
+              <TypeScene types={sp.types} />
               <Sprite sprite={sp.sprite} dex={sp.dex} size={120} shadow={shadow} sparkle />
             </span>
             <div className="min-w-0">
@@ -143,32 +159,58 @@ export function MetaDossier({
                 <span>L{spread.lvl}</span>
                 <span>{Math.round(spread.atk * spread.def * spread.hp / 1000).toLocaleString()}<i>SP</i></span>
               </div>
-              <div className="pc-moves dossier-moves">
-                <span className="pc-move pc-move-fast" style={moveTypeStyle(moves.fast.type)}>
-                  <span className="pc-move-name">{moves.fast.name}</span>
-                  <span className="pc-move-denom">to charge ↓</span>
-                </span>
-                {moves.charges.map((c) => (
-                  <span className="pc-move" key={c.id} style={moveTypeStyle(c.type)}>
-                    <span className="pc-move-name">{c.name}</span>
-                    <MoveCounts fast={moves.fast} charge={c} />
-                  </span>
-                ))}
-              </div>
             </div>
           </div>
           <RoleRadar profile={profile} />
-          <button ref={close} type="button" className="btn btn-ghost dossier-close" onClick={onClose} aria-label="Close">✕</button>
+          <button ref={close} type="button" className="btn btn-secondary dossier-close" onClick={onClose} aria-label="Close">✕</button>
         </header>
 
+        <div className="dossier-facts">
+          <section aria-label="Moves">
+            <span className="hud-label">Moves</span>
+            <div className="mc-text dossier-moves">
+              <MoveRow type={moves.fast.type} name={moves.fast.name} tip={`move|${refId}|${moves.fast.id}`} fast damage={fastMoveStats(moves.fast).damage} energy={`+${moves.fast.energyGain}`}>
+                <span className="numeric mc-turns">{moves.fast.turns} turn{moves.fast.turns === 1 ? '' : 's'} · {fastMoveStats(moves.fast).ept.toFixed(1)} energy/turn</span>
+              </MoveRow>
+              {moves.charges.map((c) => (
+                <MoveRow key={c.id} type={c.type} name={c.name} tip={`move|${refId}|${c.id}`} damage={chargeMoveStats(c).damage} energy={`${c.energy}`}>
+                  <span className="dossier-move-side">
+                    {c.buffs && <span className="dossier-buff">{buffLabel(c)}</span>}
+                    <span className="numeric mc-turns">{chargeMoveStats(c).dpe.toFixed(2)} dmg/energy</span>
+                    <MoveCounts fast={moves.fast} charge={c} plain />
+                  </span>
+                </MoveRow>
+              ))}
+            </div>
+          </section>
+          <section aria-label="Typing">
+            <span className="hud-label">Typing</span>
+            <TypeChips label="Weak to" list={weak} tone="bad" />
+            <TypeChips label="Resists" list={resist} tone="good" />
+          </section>
+          <section aria-label="Battle stats">
+            <span className="hud-label">Stats vs the field</span>
+            <dl className="dossier-stats">
+              {stats.map((s) => (
+                <div key={s.k} className={`is-${s.k}`}>
+                  <dt>{s.label}</dt>
+                  <dd className="numeric">{s.k === 'hp' ? s.value : s.value.toFixed(1)}</dd>
+                  <span className="dossier-stat-bar" aria-hidden="true"><span style={{ width: `${s.share * 100}%` }} /></span>
+                  <dd className="numeric dossier-place">#{s.place} of {s.of}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        </div>
+
         <div className="dossier-bar">
-          <SegGroup>
-            {SHIELD_VIEWS.map((v) => (
-              <SegButton key={String(v)} active={shields === v} onClick={() => onShields(v)} title={v === 'avg' ? 'Averaged over 0, 1 and 2 shields' : `${v} shield${v === 1 ? '' : 's'} each`}>
-                {shieldLabel(v)}
-              </SegButton>
-            ))}
-          </SegGroup>
+          <div className="meta-control">
+            <span className="hud-label" aria-hidden="true">Shields</span>
+            <ShieldSeg value={shields} onChange={onShields} tally={(v) => {
+              const k = keyMatchups(league, refId, field, v);
+              return { wins: k.wins.length, losses: k.losses.length };
+            }} />
+          </div>
           <div className="dossier-tally numeric" aria-label="Record against the field">
             <b className="is-win">{km.wins.length}W</b>
             <b className="is-loss">{km.losses.length}L</b>
@@ -176,25 +218,25 @@ export function MetaDossier({
             <span className="text-faint">vs top {field.length}</span>
           </div>
           <div className="dossier-actions">
-            <button type="button" className="btn btn-sm" onClick={() => onReport(refId)}>Full report →</button>
+            <button type="button" className="btn btn-secondary" onClick={() => onReport(refId)}><TableIcon /> Full report</button>
             <button
               type="button"
-              className="btn btn-sm btn-primary"
+              className="btn btn-primary"
               disabled={!top}
               onClick={() => top && onBattle(refId, top)}
               title="Open the battle simulator on this matchup"
             >
-              Simulate vs {top ? displayName(top) : '—'}
+              <SwordIcon /> Simulate vs {top ? displayName(top) : '—'}
             </button>
           </div>
         </div>
 
         <div className="dossier-body">
-          <KeyGrid title="Key wins" kind="win" list={km.wins} onPick={onPick} />
-          <KeyGrid title="Key losses" kind="loss" list={km.losses} onPick={onPick} />
+          <KeyGrid title="Key wins" kind="win" me={refId} list={km.wins} onPick={onPick} />
+          <KeyGrid title="Key losses" kind="loss" me={refId} list={km.losses} onPick={onPick} />
         </div>
         <p className="dossier-foot text-faint">
-          Rated set at the default roll, fought at 0, 1 and 2 shields — pips left to right. Tap any opponent to walk the field from it.
+          Rated set at the default roll, fought at 0, 1 and 2 shields: the three numbered pips. The turning arrows mark a result that shields change. Tap any opponent to walk the field from it.
         </p>
       </div>
     </div>,

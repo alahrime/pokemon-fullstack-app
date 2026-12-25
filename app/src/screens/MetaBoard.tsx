@@ -1,17 +1,19 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { useAppState } from '../state/AppState';
 import { LEAGUE_BY_ID, parseRef, ratedFastIdx, speciesOf } from '../lib/data';
 import { defaultSpreadFor } from '../lib/engine';
 import { CATEGORIES, type CategoryId } from '../lib/scenarios';
-import { eliteRoles, metaField, metaRows, pairRatings, hasPair, ratingAt, typeShare, SHIELD_VIEWS, type ShieldView } from '../lib/meta';
+import { eliteRoles, metaField, metaRows, pairRatings, hasPair, ratingAt, typeShare, type ShieldView } from '../lib/meta';
 import { ENGINE_REV } from '../lib/rankings';
 import { typeIconUrl } from '../lib/pokemonTypes';
-import { CardsIcon, GridIcon, RoleIcon, ShieldIcon, WebIcon } from '../components/Icons';
+import { CardsIcon, GridIcon, RoleIcon, WebIcon } from '../components/Icons';
 import { SegButton, SegGroup } from '../components/Seg';
 import { MetaCard } from '../components/meta/MetaCard';
 import { MetaDossier } from '../components/meta/MetaDossier';
 import { MetaMatrix } from '../components/meta/MetaMatrix';
 import { MetaWeb } from '../components/meta/MetaWeb';
+import { ShieldSeg } from '../components/meta/ShieldSeg';
+import { TipLayer } from '../components/meta/TipLayer';
 import { useMetaMatrix } from '../components/meta/useMetaMatrix';
 
 type View = 'cards' | 'matrix' | 'web';
@@ -21,9 +23,32 @@ const VIEWS: { id: View; label: string; Icon: typeof GridIcon; blurb: string }[]
   { id: 'web', label: 'Counter web', Icon: WebIcon, blurb: 'Who answers whom: each Pokémon joined to its hardest counter' },
 ];
 
-/** Cards dealt at first, and per "show more". */
-const DEAL = 24;
-const MAX_CARDS = 96;
+const MAX_CARDS = 120;
+/**
+ * Rows in one deal. A deal is always whole rows, so no card is ever left alone
+ * on the last one, and wider screens get more cards rather than more gap.
+ */
+const rowsFor = (cols: number) => Math.max(cols >= 4 ? 6 : 1, Math.ceil(21 / cols));
+
+/** How many cards the grid lays side by side, and how many ranks fit the top row. Read off the layout, so the CSS stays the only place a card's width is written. */
+function useDeckShape() {
+  const [grid, setGrid] = useState<HTMLElement | null>(null);
+  const [shape, setShape] = useState({ cols: 3, top: 3 });
+  useLayoutEffect(() => {
+    if (!grid || typeof ResizeObserver === 'undefined') return;
+    const read = () => {
+      if (!grid.offsetWidth) return;
+      const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+      const top = grid.offsetWidth >= 1800 ? 7 : grid.offsetWidth >= 1160 ? 5 : 3;
+      setShape((p) => (p.cols === cols && p.top === top ? p : { cols, top }));
+    };
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(grid);
+    return () => ro.disconnect();
+  }, [grid]);
+  return { ...shape, gridRef: setGrid };
+}
 /** The matrix and the web stay legible at this many. */
 const GRAPH_N = 24;
 
@@ -39,7 +64,9 @@ export default function MetaBoard() {
   const [cat, setCat] = useState<CategoryId>('overall');
   const [view, setView] = useState<View>('cards');
   const [shields, setShields] = useState<ShieldView>('avg');
-  const [count, setCount] = useState(DEAL);
+  /** Deals of whole rows on the table. */
+  const [deals, setDeals] = useState(1);
+  const { cols, top, gridRef } = useDeckShape();
   /** The type under the pointer, lit in the makeup bar and its legend together. */
   const [hot, setHot] = useState<string | null>(null);
   // Held with its league, so switching league closes a dossier rather than re-reading it in a league it is not in.
@@ -49,7 +76,11 @@ export default function MetaBoard() {
 
   const rows = useMemo(() => metaRows(league, cat), [league, cat]);
   const field = useMemo(() => metaField(league), [league]);
-  const cards = rows.slice(0, count);
+  const deal = cols * rowsFor(cols);
+  // The cap and the end of the ranking are both rounded down to a whole row.
+  const most = Math.floor((Math.min(MAX_CARDS, rows.length) - top) / cols) * cols;
+  const dealt = Math.min(deal * deals, most);
+  const cards = rows.slice(0, top + dealt);
   const cardRefs = useMemo(() => cards.map((r) => r.ref), [cards]);
   const simRows = useMemo(() => [...new Set([...field, ...cardRefs])], [field, cardRefs]);
   const sim = useMetaMatrix(league, simRows, field);
@@ -101,8 +132,8 @@ export default function MetaBoard() {
   const close = useCallback(() => setOpen(null), [setOpen]);
 
   const lg = LEAGUE_BY_ID.get(league)!;
-  const podium = view === 'cards' ? cards.slice(0, 3) : [];
-  const rest = view === 'cards' ? cards.slice(3) : [];
+  const podium = view === 'cards' ? cards.slice(0, top) : [];
+  const rest = view === 'cards' ? cards.slice(top) : [];
 
   return (
     <section className="meta-board" aria-label={`${lg.name} live rankings`}>
@@ -111,7 +142,7 @@ export default function MetaBoard() {
           <span className="hud-label" aria-hidden="true">Role</span>
           <SegGroup className="seg-lit meta-roles" label="Role">
             {CATEGORIES.map((c) => (
-              <SegButton key={c.id} active={cat === c.id} onClick={() => { setCat(c.id); setCount(DEAL); }} title={c.blurb}>
+              <SegButton key={c.id} active={cat === c.id} onClick={() => { setCat(c.id); setDeals(1); }} title={c.blurb}>
                 <RoleIcon id={c.id} />
                 {c.label}
               </SegButton>
@@ -131,21 +162,7 @@ export default function MetaBoard() {
         </div>
         <div className="meta-control">
           <span className="hud-label" aria-hidden="true">Shields</span>
-          <SegGroup className="seg-lit" label="Shields">
-            {SHIELD_VIEWS.map((v) => {
-              const spoken = v === 'avg' ? 'All: averaged over 0, 1 and 2 shields' : `${v} shield${v === 1 ? '' : 's'} each`;
-              return (
-                <SegButton key={String(v)} active={shields === v} onClick={() => setShields(v)} title={spoken} label={spoken}>
-                  {v === 'avg' ? 'All' : (
-                    <>
-                      <span className={`meta-shields is-${v}`} aria-hidden="true"><ShieldIcon />{v === 2 && <ShieldIcon />}</span>
-                      {v}
-                    </>
-                  )}
-                </SegButton>
-              );
-            })}
-          </SegGroup>
+          <ShieldSeg value={shields} onChange={setShields} />
         </div>
       </div>
 
@@ -174,7 +191,7 @@ export default function MetaBoard() {
               key={s.type}
               className={`meta-share-seg${hot === s.type ? ' is-hot' : ''}`}
               style={{ flexGrow: s.share, ['--type' as string]: `var(--type-${s.type})` }}
-              title={`${s.type} ${(s.share * 100).toFixed(1)}%`}
+              data-tip={`type|${s.type}`}
               onPointerEnter={() => setHot(s.type)}
             >
               {s.share > 0.045 && <img src={typeIconUrl(s.type)} alt="" />}
@@ -186,6 +203,7 @@ export default function MetaBoard() {
             <li
               key={s.type}
               className={`meta-share-key${hot === s.type ? ' is-hot' : ''}`}
+              data-tip={`type|${s.type}`}
               style={{ ['--type' as string]: `var(--type-${s.type})` }}
               onPointerEnter={() => setHot(s.type)}
             >
@@ -200,27 +218,27 @@ export default function MetaBoard() {
       {view === 'cards' && (
         <>
           <p className="meta-blurb text-muted">{category.blurb}</p>
-          <ol className="meta-podium" aria-label="Top three">
+          <ol className={`meta-podium is-top${top}`} aria-label={`Top ${top}`}>
             {podium.map((r, i) => (
               <li key={r.ref}>
-                <MetaCard hero refId={r.ref} league={league} rank={i + 1} score={r.score} cat={cat} elite={eliteRoles(league, r.ref)} record={recordOf(r.ref)} selected={open === r.ref} onOpen={() => setOpen(r.ref)} />
+                <MetaCard hero={i < 3} refId={r.ref} league={league} rank={i + 1} score={r.score} cat={cat} elite={eliteRoles(league, r.ref)} record={recordOf(r.ref)} selected={open === r.ref} onOpen={() => setOpen(r.ref)} />
               </li>
             ))}
           </ol>
-          <ol className="meta-grid" start={4} key={`${league}-${cat}`}>
+          <ol className="meta-grid" start={top + 1} ref={gridRef} key={`${league}-${cat}`}>
             {rest.map((r, i) => (
               <li key={r.ref} style={{ ['--i' as string]: Math.min(i, 20) }}>
-                <MetaCard refId={r.ref} league={league} rank={i + 4} score={r.score} cat={cat} elite={eliteRoles(league, r.ref)} record={recordOf(r.ref)} selected={open === r.ref} onOpen={() => setOpen(r.ref)} />
+                <MetaCard refId={r.ref} league={league} rank={i + top + 1} score={r.score} cat={cat} elite={eliteRoles(league, r.ref)} record={recordOf(r.ref)} selected={open === r.ref} onOpen={() => setOpen(r.ref)} />
               </li>
             ))}
           </ol>
           <div className="meta-more">
-            {count < Math.min(MAX_CARDS, rows.length) && (
-              <button type="button" className="btn" onClick={() => setCount((n) => Math.min(MAX_CARDS, n + DEAL))}>
-                Deal {DEAL} more
+            {dealt < most && (
+              <button type="button" className="btn btn-primary" onClick={() => setDeals((n) => n + 1)}>
+                <CardsIcon /> Deal {Math.min(deal, most - dealt)} more
               </button>
             )}
-            <button type="button" className="btn btn-ghost" onClick={() => patch({ screen: 'rankings' })}>
+            <button type="button" className="btn btn-secondary" onClick={() => patch({ screen: 'rankings' })}>
               All {rows.length.toLocaleString()} ranked in {lg.name} →
             </button>
           </div>
@@ -230,6 +248,7 @@ export default function MetaBoard() {
       {view === 'matrix' && <MetaMatrix league={league} refs={graph} shields={shields} done={sim.done} onOpen={setOpen} />}
       {view === 'web' && <MetaWeb league={league} refs={graph} shields={shields} done={sim.done} onOpen={setOpen} />}
 
+      <TipLayer league={league} field={field} />
       {open && (
         <MetaDossier
           refId={open}

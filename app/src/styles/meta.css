@@ -198,9 +198,11 @@
 
 /* ── hero ────────────────────────────────────────────────────────────────── */
 .landing-hero { padding: var(--space-6) var(--space-6) var(--space-6); }
+/* Past the reading width of the other screens: a deck of cards uses a wide
+   monitor, a column of prose does not. */
 .landing-hero-inner, .lg-panels, .landing-board-wrap {
   position: relative;
-  max-width: var(--shell-max);
+  max-width: 2200px;
   margin-inline: auto;
 }
 .landing-hero-inner {
@@ -321,9 +323,11 @@
 
 /* ── board ───────────────────────────────────────────────────────────────── */
 .landing-board-wrap { padding: 0 var(--space-6) var(--space-12); }
-.meta-board {
-  /* Matchup tones: the same five bands, and the same colours, as the team
-     matrix (.mx), so a cell means one thing across the app. */
+/* Matchup tones: the same five bands, and the same colours, as the team
+   matrix (.mx), so a cell means one thing across the app. The dossier and the
+   tooltip are portalled out of the board, so they are named here too. The -ink
+   pair is for text: the raw tones are fills, and miss AA as small type. */
+.meta-board, .dossier, .tip {
   --mt-rout: #b4232f;
   --mt-lose: #e4793f;
   --mt-close: #8f929c;
@@ -331,6 +335,12 @@
   --mt-crush: #2765c4;
   --mt-good: #3ddc84;
   --mt-bad: #ff5d6c;
+  /* --text-muted at 58% misses AA for small type on the light themes. */
+  --soft: color-mix(in srgb, var(--color-text) 80%, transparent);
+  --mt-good-ink: color-mix(in oklab, var(--mt-good) 38%, var(--color-text));
+  --mt-bad-ink: color-mix(in oklab, var(--mt-bad) 48%, var(--color-text));
+}
+.meta-board {
   display: grid;
   gap: var(--space-4);
   padding-top: var(--space-4);
@@ -524,14 +534,19 @@
   /* Top-aligned, so the padding below drops #2 and #3 and #1 stands tallest. */
   align-items: start;
   width: 100%;
-  max-width: 1040px;
-  margin-inline: auto;
-  padding-top: 0;
 }
 .meta-podium > li:nth-child(1) { order: 2; }
 .meta-podium > li:nth-child(2) { order: 1; padding-top: var(--space-5); }
 .meta-podium > li:nth-child(3) { order: 3; padding-top: var(--space-8); }
-.meta-grid { grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: var(--space-4); }
+/* Room beside the podium goes to the next ranks rather than to margins. */
+.meta-podium.is-top5 { grid-template-columns: 1fr 1.08fr 1.18fr 1.08fr 1fr; gap: var(--space-4); }
+.meta-podium.is-top7 { grid-template-columns: 1fr 1fr 1.08fr 1.18fr 1.08fr 1fr 1fr; gap: var(--space-4); }
+.meta-podium > li:nth-child(n + 4) { padding-top: var(--space-12); }
+.meta-podium > li:nth-child(4) { order: 0; }
+.meta-podium > li:nth-child(5) { order: 4; }
+.meta-podium > li:nth-child(6) { order: -1; }
+.meta-podium > li:nth-child(7) { order: 5; }
+.meta-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-4); }
 .meta-grid > li { animation: meta-rise var(--dur-4) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 28ms * var(--motion-scale)); min-width: 0; }
 .meta-podium > li { min-width: 0; animation: meta-rise var(--dur-5) var(--ease-out) both; }
 .meta-podium > li:nth-child(1) { animation-delay: 60ms; }
@@ -539,8 +554,10 @@
 .meta-podium > li:nth-child(3) { animation-delay: 240ms; }
 .meta-more { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); padding-top: var(--space-2); }
 @media (max-width: 760px) {
-  .meta-podium { grid-template-columns: 1fr; }
+  /* #1 across the top and the other two beside each other under it, then one column when a card needs the width. */
+  .meta-podium { grid-template-columns: 1fr 1fr; }
   .meta-podium > li:nth-child(n) { order: 0; padding-top: 0; }
+  .meta-podium > li:nth-child(1) { grid-column: 1 / -1; }
 }
 @keyframes meta-rise {
   from { opacity: 0; transform: translateY(12px); }
@@ -661,6 +678,9 @@
   background: radial-gradient(circle at 35% 30%, #fff3c0, #f5c542 55%, #c98a12);
   box-shadow: 0 0 6px rgb(245 197 66 / 0.7);
 }
+.mc-type { text-transform: capitalize; border-bottom: 1px dotted color-mix(in srgb, currentColor 60%, transparent); }
+.mc [data-tip], .dossier span[data-tip] { transition: background-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out); }
+.mc-attr:hover { box-shadow: 0 0 0 2px var(--color-text); border-radius: 50%; }
 
 .mc-art {
   position: relative;
@@ -675,13 +695,31 @@
   box-shadow: inset 0 0 18px rgb(0 0 0 / 0.45);
   clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
 }
-.mc-art-rays {
-  position: absolute;
-  inset: -30%;
-  background: repeating-conic-gradient(from 0deg, rgb(255 255 255 / 0.09) 0 6deg, transparent 6deg 18deg);
-  mask: radial-gradient(circle, black 20%, transparent 65%);
-  pointer-events: none;
-}
+/* ── type scenes (TypeScene.tsx) ─────────────────────────────────────────
+   Three tones off the type's own colour, so a scene can never drift from the
+   palette. A lit pool behind the sprite keeps it off a busy ground. */
+.ts { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.ts svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ts .ts-l { fill: color-mix(in oklab, var(--c) 58%, #fff); }
+.ts .ts-m { fill: color-mix(in oklab, var(--c) 92%, #fff); }
+.ts .ts-d { fill: color-mix(in oklab, var(--c) 62%, #05070c); }
+.ts .ts-ink { fill: color-mix(in oklab, var(--c) 26%, #05070c); }
+.ts :is(.ts-line-w, .ts-line-l, .ts-line-d, .ts-ring, .ts-ring-l) { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.ts .ts-line-w { stroke: rgb(255 255 255 / 0.7); stroke-width: 2; }
+.ts .ts-line-l { stroke: color-mix(in oklab, var(--c) 50%, #fff); stroke-width: 1.5; }
+.ts .ts-line-d { stroke: color-mix(in oklab, var(--c) 45%, #05070c); stroke-width: 1.5; }
+.ts .ts-ring { stroke: var(--c); }
+.ts .ts-ring-l { stroke: color-mix(in oklab, var(--c) 50%, #fff); }
+.ts .ts-glow { fill: none; stroke: color-mix(in srgb, var(--c) 45%, transparent); stroke-width: 12; stroke-linejoin: round; }
+.ts .ts-scale { stroke: color-mix(in oklab, var(--c) 40%, #fff); stroke-width: 1.5; }
+.ts::after { content: ''; position: absolute; inset: 0; background: radial-gradient(38% 46% at 50% 54%, rgb(255 255 255 / 0.2), transparent 100%), linear-gradient(180deg, transparent 60%, rgb(0 0 0 / 0.28)); }
+/* Two typings share the stage: the first fades out as the second fades in. */
+.ts.is-dual .ts-ground { mask-image: linear-gradient(100deg, #000 38%, transparent 66%); }
+.ts.is-dual .ts-ground.is-second { mask-image: linear-gradient(100deg, transparent 38%, #000 66%); }
+.ts-air { transition: transform var(--dur-3) var(--ease-out); }
+.mc:hover .ts-air { transform: translate(calc((0.5 - var(--mx)) * 26px), calc((0.5 - var(--my)) * 20px)); }
+.mc:hover .ts-ground { transform: translate(calc((0.5 - var(--mx)) * 8px), 0) scale(1.04); }
+.ts-ground { transition: transform var(--dur-3) var(--ease-out); }
 .mc.is-hero .mc-art { aspect-ratio: 16 / 11; }
 .mc-sprite { position: relative; z-index: 1; filter: drop-shadow(0 8px 8px rgb(0 0 0 / 0.5)); transition: transform var(--dur-3) var(--ease-spring); }
 .mc:hover .mc-sprite { transform: translate(calc((var(--mx) - 0.5) * 8px), calc((var(--my) - 0.5) * 6px)) scale(1.06); }
@@ -708,19 +746,36 @@
   font-size: var(--text-2xs);
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: var(--text-muted);
+  color: var(--soft);
   padding: 0 2px;
 }
 .mc-text {
   display: grid;
   gap: 3px;
   padding: 5px;
-  min-height: 70px;
+  /* Three moves at two lines each, so cards in a row end level whatever the set. */
+  min-height: 122px;
   align-content: start;
   background: color-mix(in oklab, var(--surface-2) 75%, transparent);
   border: var(--border-hairline) solid var(--rule-hairline);
   border-radius: 3px;
 }
+.mc-move {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1px 6px;
+  padding: 3px 6px;
+  font-size: var(--text-xs);
+  color: var(--color-text);
+}
+.mc-move:hover { background: color-mix(in srgb, var(--move-tint) 30%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--move-tint) 65%, transparent); }
+.mc-move > img { width: 14px; height: 14px; grid-row: span 2; }
+.mc-move .pc-move-name { font-weight: 600; }
+.mc-turns { font-size: var(--text-2xs); color: var(--soft); white-space: nowrap; }
+.mc-move-stats { grid-column: 2 / -1; display: flex; gap: var(--space-3); font-size: var(--text-2xs); color: var(--soft); }
+.mc-move-stats > span { display: inline-flex; align-items: center; gap: 3px; }
+.mc-move-stats b { color: var(--color-text); font-weight: 700; }
 .mc-foot {
   display: flex;
   justify-content: space-between;
@@ -735,7 +790,7 @@
 .mc-foot i { font-style: normal; font-weight: 500; font-size: var(--text-2xs); color: var(--text-faint); margin-right: 3px; text-transform: uppercase; letter-spacing: var(--tracking-wide); }
 .mc-score { font-size: var(--text-lg); }
 .mc.is-hero .mc-score { font-size: var(--text-xl); }
-.mc-roll { color: var(--text-muted); font-size: var(--text-xs); }
+.mc-roll { color: var(--soft); font-size: var(--text-xs); }
 
 /* ── dossier ─────────────────────────────────────────────────────────────── */
 .dossier-scrim { place-items: start center; padding: min(6vh, 48px) var(--space-4); overflow: auto; }
@@ -748,7 +803,6 @@
   box-shadow: 0 40px 90px -30px rgb(0 0 0 / 0.75), 0 0 60px -30px var(--t1);
   clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
   animation: dossier-in var(--dur-4) var(--ease-out) both;
-  --mt-rout: #b4232f; --mt-lose: #e4793f; --mt-close: #8f929c; --mt-win: #4fa3d8; --mt-crush: #2765c4; --mt-good: #3ddc84; --mt-bad: #ff5d6c;
 }
 @keyframes dossier-in {
   from { opacity: 0; transform: translateY(14px) scale(0.985); }
@@ -771,8 +825,8 @@
   flex: none;
   display: grid;
   place-items: center;
-  width: 148px;
-  height: 148px;
+  width: 212px;
+  aspect-ratio: 4 / 3;
   overflow: hidden;
   background:
     radial-gradient(70% 70% at 50% 55%, color-mix(in oklab, var(--t1) 55%, white 10%), transparent 72%),
@@ -781,10 +835,99 @@
   clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
 }
 .dossier-name { font-family: var(--font-heading); font-weight: var(--font-heading-weight); font-size: var(--size-h3); line-height: 1.05; margin: 2px 0 6px; }
-.dossier-roll { display: flex; gap: var(--space-3); margin: 6px 0; font-size: var(--text-sm); color: var(--text-muted); }
+/* The type colours are fixed and several are too dim to read as small text. */
+:root .dossier .type-badge { color: color-mix(in oklab, var(--type) 25%, var(--color-text)); background: color-mix(in srgb, var(--type) 18%, transparent); border-color: color-mix(in srgb, var(--type) 60%, transparent); }
+.dossier-roll { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: 6px 0; font-size: var(--text-sm); color: var(--text-muted); }
 .dossier-roll i { font-style: normal; margin-left: 2px; font-size: var(--text-2xs); color: var(--text-faint); }
-.dossier-moves { max-width: 460px; }
-.dossier-close { position: absolute; top: var(--space-3); right: var(--space-3); }
+.dossier-facts { display: grid; grid-template-columns: 1.15fr 1fr 0.9fr; border-bottom: var(--border-hairline) solid var(--rule-hairline); }
+.dossier-facts > section { display: grid; align-content: start; gap: var(--space-3); min-width: 0; padding: var(--space-4) var(--space-6); }
+.dossier-facts > section + section { border-left: var(--border-hairline) solid var(--rule-hairline); }
+.dossier-facts .mc-text { min-height: 0; }
+.dossier-move-side { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 var(--space-3); }
+.dossier-buff { font-size: var(--text-2xs); font-weight: 700; color: color-mix(in srgb, var(--color-accent-2-700) 82%, var(--color-text)); }
+.dossier-stats { display: grid; gap: var(--space-3); margin: 0; }
+.dossier-stats > div { --bar: var(--meter-atk); display: grid; grid-template-columns: 1fr auto; gap: 3px var(--space-3); align-items: baseline; font-size: var(--text-sm); }
+.dossier-stats > .is-def { --bar: var(--meter-def); }
+.dossier-stats > .is-hp { --bar: var(--meter-hp); }
+.dossier-stats dd { margin: 0; font-weight: 700; }
+.dossier-stats .dossier-place { grid-column: 1 / -1; font-size: var(--text-2xs); font-weight: 500; color: var(--soft); }
+.dossier-stat-bar { grid-column: 1 / -1; height: 8px; background: color-mix(in srgb, var(--color-text) 12%, transparent); box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.4); }
+.dossier-stat-bar > span { display: block; height: 100%; background: linear-gradient(180deg, color-mix(in srgb, var(--bar) 75%, #fff), var(--bar) 45%, color-mix(in srgb, var(--bar) 75%, #000)); }
+
+/* What a typing is weak to and resists; shared by the dossier and the tooltip. */
+.tf-row { display: grid; gap: 5px; }
+.tf-label { font-size: var(--text-xs); font-weight: 700; color: var(--mt-good-ink); }
+.tf-row.is-bad .tf-label { color: var(--mt-bad-ink); }
+.tf-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; }
+.tf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px 2px 3px;
+  font-size: var(--text-xs);
+  text-transform: capitalize;
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--type) 20%, var(--surface-1));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--type) 50%, transparent);
+  border-radius: 999px;
+}
+.tf-chip img { width: 16px; height: 16px; }
+
+/* ── tooltip (TipLayer.tsx) ──────────────────────────────────────────────── */
+.tip {
+  position: fixed;
+  z-index: 130;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--color-text);
+  pointer-events: none;
+  background: linear-gradient(180deg, var(--surface-3), var(--surface-2));
+  border: var(--border-hairline) solid color-mix(in oklab, var(--color-accent-2) 40%, var(--color-text));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-text) 16%, transparent), 0 14px 34px -8px rgb(0 0 0 / 0.6);
+  animation: tip-in var(--dur-2) var(--ease-out);
+}
+@keyframes tip-in { from { opacity: 0; transform: translateY(4px); } }
+.tip::after {
+  content: '';
+  position: absolute;
+  left: var(--arrow, 50%);
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  background: var(--surface-2);
+  border: inherit;
+  border-width: 0 1px 1px 0;
+  transform: translateX(-50%) rotate(45deg);
+}
+.tip.is-below::after { bottom: auto; top: -5px; background: var(--surface-3); border-width: 1px 0 0 1px; }
+.tip-head { display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); text-transform: capitalize; }
+.tip-head img { width: 18px; height: 18px; }
+.tip-head span { margin-left: auto; padding-left: var(--space-3); font-size: var(--text-2xs); color: var(--text-muted); }
+.tip-facts { display: grid; gap: 3px; margin: 0; }
+.tip-facts > div { display: flex; justify-content: space-between; gap: var(--space-5); }
+.tip-facts dt { color: var(--soft); }
+.tip-facts dd { margin: 0; font-weight: 700; }
+.tip-note { margin: 0; max-width: 42ch; line-height: 1.45; color: var(--soft); }
+.tip-note.is-flip { font-weight: 700; color: color-mix(in srgb, var(--color-accent-2-700) 82%, var(--color-text)); }
+.tip-match { list-style: none; display: grid; gap: 6px; margin: 0; padding: 0; }
+.tip-match li { --tone: var(--mt-close); display: grid; grid-template-columns: 24px 84px 3ch auto; align-items: center; gap: var(--space-2); }
+/* A tug of war from the middle: right of centre is ours. */
+.tip-gauge { position: relative; height: 8px; background: linear-gradient(90deg, transparent calc(50% - 1px), var(--color-text) 0 calc(50% + 1px), transparent 0), color-mix(in srgb, var(--color-text) 14%, transparent); }
+.tip-gauge > span { position: absolute; top: 0; bottom: 0; background: var(--tone); }
+
+/* A record under each shield count. */
+.seg-tally { font-size: var(--text-2xs); font-weight: 500; letter-spacing: 0; }
+.seg-tally .is-win, .dossier-tally .is-win { color: var(--mt-good-ink); }
+.seg-tally .is-loss, .dossier-tally .is-loss { color: var(--mt-bad-ink); }
+/* On the lit slab the tints lose too much contrast in the light themes; position already says which is which. */
+.seg-btn.is-active .seg-tally b { color: inherit; }
+.dossier .meta-control { --t1: inherit; --slab-hi: 26%; flex: 0 1 auto; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); }
+.dossier .meta-control .hud-label::after { content: none; }
+.dossier-close { position: absolute; top: var(--space-4); right: var(--space-4); width: 40px; height: 40px; padding: 0; z-index: 1; }
 .dossier-bar {
   display: flex;
   flex-wrap: wrap;
@@ -794,17 +937,20 @@
   border-bottom: var(--border-hairline) solid var(--rule-hairline);
 }
 .dossier-tally { display: flex; align-items: baseline; gap: var(--space-3); font-size: var(--text-lg); }
-.dossier-tally .is-win { color: var(--mt-good); }
-.dossier-tally .is-loss { color: var(--mt-bad); }
 .dossier-tally .text-faint { font-size: var(--text-xs); }
-.dossier-actions { display: flex; gap: var(--space-2); margin-left: auto; }
+.dossier-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-left: auto; }
+.dossier-actions .btn, .meta-more .btn { min-height: 42px; padding-inline: var(--space-5); }
+.dossier :focus-visible { outline-offset: -3px; }
 .dossier-body { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-5); padding: var(--space-5) var(--space-6); }
 .dossier-foot { padding: 0 var(--space-6) var(--space-5); font-size: var(--text-xs); }
 @media (max-width: 860px) {
   .dossier-head { grid-template-columns: 1fr; }
-  .dossier-id { flex-direction: column; align-items: flex-start; }
+  .dossier-id { flex-wrap: wrap; }
+  .role-radar { justify-self: center; max-width: 100%; }
   .dossier-body { grid-template-columns: 1fr; }
   .dossier-actions { margin-left: 0; }
+  .dossier-facts { grid-template-columns: 1fr; }
+  .dossier-facts > section + section { border-left: 0; border-top: var(--border-hairline) solid var(--rule-hairline); }
 }
 
 .role-radar { overflow: visible; }
@@ -837,8 +983,8 @@
 }
 .km-group.is-win { --km-edge: var(--mt-good); }
 .km-group.is-loss { --km-edge: var(--mt-bad); }
-.km-head .hud-label { color: var(--km-edge); }
-.km-count { font-size: var(--text-lg); font-weight: 700; color: var(--km-edge); }
+.km-head .hud-label { color: var(--color-text); font-size: var(--text-xs); }
+.km-count { font-size: var(--text-lg); font-weight: 700; color: color-mix(in oklab, var(--km-edge) 50%, var(--color-text)); }
 .km-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--space-2); }
 .km-tile {
   --tone: var(--mt-close);
@@ -854,19 +1000,23 @@
   border: var(--border-hairline) solid var(--rule-hairline);
   border-bottom: 3px solid var(--tone);
   clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%);
-  transition: transform var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out);
+  transition: transform var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out);
 }
-.km-tile:hover, .km-tile:focus-visible { transform: translateY(-2px); border-color: var(--tone); }
-.km-tile.is-rout { --tone: var(--mt-rout); }
-.km-tile.is-lose { --tone: var(--mt-lose); }
-.km-tile.is-close { --tone: var(--mt-close); }
-.km-tile.is-win { --tone: var(--mt-win); }
-.km-tile.is-crush { --tone: var(--mt-crush); }
+.km-tile:hover, .km-tile:focus-visible { transform: translateY(-3px); border-color: var(--tone); background-color: color-mix(in oklab, var(--tone) 24%, var(--surface-2)); }
+.km-tile:active { transform: none; }
+.km-flip { position: absolute; top: 4px; right: 9px; color: var(--color-text); }
+:is(.km-tile, .tip-match li).is-rout { --tone: var(--mt-rout); }
+:is(.km-tile, .tip-match li).is-lose { --tone: var(--mt-lose); }
+:is(.km-tile, .tip-match li).is-close { --tone: var(--mt-close); }
+:is(.km-tile, .tip-match li).is-win { --tone: var(--mt-win); }
+:is(.km-tile, .tip-match li).is-crush { --tone: var(--mt-crush); }
 .km-meta { position: absolute; top: 3px; left: 5px; font-size: var(--text-2xs); color: var(--text-faint); }
 .km-name { max-width: 100%; font-size: var(--text-xs); font-weight: 600; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.km-rating { font-size: var(--text-md); font-weight: 700; color: var(--tone); }
-.km-pips { display: flex; gap: 3px; }
-.km-pip { width: 14px; height: 5px; background: var(--mt-close); }
+.km-rating { font-size: var(--text-md); font-weight: 700; color: color-mix(in oklab, var(--tone) 35%, var(--color-text)); }
+.km-pips { display: flex; gap: 2px; }
+/* The shield count sits in its own result; ink that holds on all five tones. */
+.km-pip { width: 20px; font-size: 10px; line-height: 14px; font-weight: 700; text-align: center; color: #0b0d12; background: var(--mt-close); }
+.km-pip:is(.is-rout, .is-crush) { color: #fff; }
 .km-pip.is-rout { background: var(--mt-rout); }
 .km-pip.is-lose { background: var(--mt-lose); }
 .km-pip.is-win { background: var(--mt-win); }
@@ -940,7 +1090,7 @@
 @media (prefers-reduced-motion: reduce) {
   .mc, .mc-sprite, .lg-panel { transition: none; transform: none; }
   .mc:hover, .lg-panel:hover { translate: none; transform: none; }
-  .mc:hover .mc-sprite { transform: none; }
+  .mc:hover .mc-sprite, .mc:hover :is(.ts-air, .ts-ground) { transform: none; }
 }
 
 /* Phones: the leagues become three compact chips holding their #1, and the
@@ -955,4 +1105,11 @@
   .lg-panel-cap, .lg-panel-mon.is-p2, .lg-panel-mon.is-p3 { display: none; }
   .lg-panel-name { font-size: var(--text-sm); }
   .lg-panel-mon { margin-left: 0; }
+  .meta-podium { grid-template-columns: 1fr; }
+  .dossier-scrim { padding: var(--space-3) var(--space-2); }
+  .dossier-head, .dossier-bar, .dossier-body, .dossier-facts > section { padding-inline: var(--space-4); }
+  .dossier .meta-control { flex: 1 1 100%; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .dossier .meta-control .seg-btn { flex-wrap: wrap; align-content: center; gap: 2px 5px; min-height: 52px; }
+  .seg-tally { flex-basis: 100%; }
+  .dossier-actions, .dossier-actions .btn { flex: 1 1 auto; }
 }

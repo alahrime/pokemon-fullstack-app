@@ -25,15 +25,18 @@ export function MoveCounts({
   fast,
   charge,
   className,
+  plain = false,
 }: {
   fast: FastMove;
   charge: ChargeMove;
   className?: string;
+  /** No native title, where the row already has a tooltip of its own. */
+  plain?: boolean;
 }) {
   const counts = fastMoveCounts(fast, charge);
   if (!counts.length) {
     return (
-      <span className={`move-counts-run is-empty${className ? ' ' + className : ''}`} title={`${fast.name} generates no energy, so it cannot charge ${charge.name}.`}>
+      <span className={`move-counts-run is-empty${className ? ' ' + className : ''}`} title={plain ? undefined : `${fast.name} generates no energy, so it cannot charge ${charge.name}.`}>
         —
       </span>
     );
@@ -41,7 +44,7 @@ export function MoveCounts({
   return (
     <span
       className={`numeric move-counts-run${className ? ' ' + className : ''}`}
-      title={`${counts.join(' - ')} ${fast.name} to reach each successive ${charge.name}. Later throws start with leftover energy, so the count drifts down.`}
+      title={plain ? undefined : `${counts.join(' - ')} ${fast.name} to reach each successive ${charge.name}. Later throws start with leftover energy, so the count drifts down.`}
     >
       {counts.map((n, i) => (
         <span key={i}>

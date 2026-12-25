@@ -1,13 +1,16 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { displayName, movesFor, parseRef, speciesOf } from '../../lib/data';
-import { defaultSpreadFor } from '../../lib/engine';
+import { chargeMoveStats, defaultSpreadFor, fastMoveStats } from '../../lib/engine';
 import { moveTypeStyle, typeIconUrl } from '../../lib/pokemonTypes';
-import { CATEGORY_BY_ID, CATEGORY_MARK } from '../../lib/scenarios';
+import { CATEGORY_BY_ID } from '../../lib/scenarios';
 import { ROLE_IDS } from '../../lib/meta';
 import type { CategoryId } from '../../lib/scenarios';
 import type { LeagueId } from '../../lib/types';
 import { Sprite } from '../Sprite';
 import { MoveCounts } from '../MoveCounts';
+import { RoleIcon, SwordIcon } from '../Icons';
+import { TypeScene } from './TypeScene';
+import { fmt } from './metaText';
 
 /**
  * A top-ranked Pokémon as a collectible card.
@@ -91,22 +94,24 @@ export function MetaCard({
         <span className="mc-banner">
           <span className="numeric mc-rank">#{rank}</span>
           <span className="mc-name">{name}</span>
-          <img className="mc-attr" src={typeIconUrl(t1)} alt="" aria-hidden="true" loading="lazy" />
+          {sp.types.map((t) => (
+            <img key={t} className="mc-attr" src={typeIconUrl(t)} alt="" aria-hidden="true" loading="lazy" data-tip={`type|${t}|${sp.types.join(',')}`} />
+          ))}
         </span>
 
         <span className="mc-stars" aria-label={elite.length ? `Elite in ${elite.map((e) => CATEGORY_BY_ID.get(e)!.label).join(', ')}` : 'No elite roles'}>
           {ROLE_IDS.map((id) => (
-            <span key={id} className={`mc-star${elite.includes(id) ? ' is-lit' : ''}`} title={CATEGORY_BY_ID.get(id)!.label} aria-hidden="true">
-              {CATEGORY_MARK[id]}
+            <span key={id} className={`mc-star${elite.includes(id) ? ' is-lit' : ''}`} data-tip={`role|${id}|${refId}`} aria-hidden="true">
+              <RoleIcon id={id} size={11} />
             </span>
           ))}
         </span>
 
         <span className="mc-art">
-          <span className="mc-art-rays" aria-hidden="true" />
+          <TypeScene types={sp.types} />
           <Sprite sprite={sp.sprite} dex={sp.dex} size={hero ? 132 : 96} shadow={shadow} className="mc-sprite" />
           {record && (
-            <span className="numeric mc-record" title={`Against the top ${record.of + 1} at 0, 1 and 2 shields averaged`}>
+            <span className="numeric mc-record" data-tip={`record|${refId}`}>
               <b className="is-win">{record.wins}</b>
               <i>–</i>
               <b className="is-loss">{record.losses}</b>
@@ -115,19 +120,20 @@ export function MetaCard({
         </span>
 
         <span className="mc-typeline">
-          [{sp.types.map((t) => t[0].toUpperCase() + t.slice(1)).join(' / ')}
+          [{sp.types.map((t, i) => (
+            <span key={t}>{i > 0 && ' / '}<span className="mc-type" data-tip={`type|${t}|${sp.types.join(',')}`}>{t}</span></span>
+          ))}
           {shadow ? ' / Shadow' : ''}]
         </span>
 
         <span className="mc-text">
-          <span className="pc-move pc-move-fast" style={moveTypeStyle(moves.fast.type)}>
-            <span className="pc-move-name">{moves.fast.name}</span>
-          </span>
+          <MoveRow type={moves.fast.type} name={moves.fast.name} tip={`move|${refId}|${moves.fast.id}`} fast damage={fastMoveStats(moves.fast).damage} energy={`+${moves.fast.energyGain}`}>
+            <span className="numeric mc-turns">{moves.fast.turns} turn{moves.fast.turns === 1 ? '' : 's'}</span>
+          </MoveRow>
           {moves.charges.map((c) => (
-            <span className="pc-move" key={c.id} style={moveTypeStyle(c.type)}>
-              <span className="pc-move-name">{c.name}</span>
-              <MoveCounts fast={moves.fast} charge={c} />
-            </span>
+            <MoveRow key={c.id} type={c.type} name={c.name} tip={`move|${refId}|${c.id}`} damage={chargeMoveStats(c).damage} energy={`${c.energy}`}>
+              <MoveCounts fast={moves.fast} charge={c} plain />
+            </MoveRow>
           ))}
         </span>
 
@@ -145,5 +151,28 @@ export function MetaCard({
         </span>
       </span>
     </button>
+  );
+}
+
+/** A move in two lines: its name and pace, then what it deals and what it costs (or, for a fast move, banks). */
+export function MoveRow({ type, name, tip, damage, energy, fast = false, children }: {
+  type: string;
+  name: string;
+  tip: string;
+  damage: number;
+  energy: string;
+  fast?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <span className={`pc-move mc-move${fast ? ' pc-move-fast' : ''}`} style={moveTypeStyle(type)} data-tip={tip}>
+      <img src={typeIconUrl(type)} alt="" loading="lazy" />
+      <span className="pc-move-name">{name}</span>
+      {children}
+      <span className="numeric mc-move-stats">
+        <span><SwordIcon size={11} /><b>{fmt(damage)}</b> dmg</span>
+        <span><RoleIcon id="chargers" size={10} /><b>{energy}</b> energy</span>
+      </span>
+    </span>
   );
 }

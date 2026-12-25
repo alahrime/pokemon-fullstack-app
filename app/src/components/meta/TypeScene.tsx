@@ -1,0 +1,389 @@
+import { memo, type CSSProperties, type ReactNode } from 'react';
+import type { PokemonType } from '../../lib/pokemonTypes';
+
+/**
+ * The place a Pokémon stands, drawn from its typing: flames for Fire, leaves
+ * for Grass, telekinetic rings for Psychic.
+ *
+ * Every type is two drawings on a 400 × 300 stage. `ground` is the landscape,
+ * weighted to the edges and the foot so the sprite keeps the middle. `mote` is
+ * one small thing adrift in the air, drawn around 0,0 at about 24px across.
+ * A dual type shows both: the first type's ground fades out to the right as
+ * the second's fades in, and motes of each share the sky.
+ *
+ * Colour comes from the type palette through --c (see .ts-* in meta.css); only
+ * colours the palette has no say in, such as the yellow heart of a flame, are
+ * literals. Nothing here moves by itself: the motes shift with the pointer.
+ */
+
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
+/** Closed outline through points at a radius that varies with the angle. */
+function ring(cx: number, cy: number, steps: number, radius: (i: number, a: number) => number, squash = 1): string {
+  const pts = Array.from({ length: steps }, (_, i) => {
+    const a = (i / steps) * Math.PI * 2;
+    const r = radius(i, a);
+    return `${r1(cx + Math.cos(a) * r)} ${r1(cy + Math.sin(a) * r * squash)}`;
+  });
+  return `M${pts.join('L')}Z`;
+}
+const star = (cx: number, cy: number, n: number, out: number, inn: number) => ring(cx, cy, n * 2, (i) => (i % 2 ? inn : out));
+const hex = (cx: number, cy: number, r: number) => ring(cx, cy, 6, () => r);
+const gear = (cx: number, cy: number, teeth: number, r: number) => ring(cx, cy, teeth * 4, (i) => (i % 4 < 2 ? r : r * 0.8));
+
+const flame = (x: number, h: number, w: number) =>
+  `M${x - w} 300C${x - w} ${300 - h * 0.45} ${x - w * 0.1} ${300 - h * 0.55} ${x + w * 0.15} ${300 - h}C${x + w * 0.2} ${300 - h * 0.62} ${x + w * 1.1} ${300 - h * 0.45} ${x + w} 300Z`;
+const flames = (xs: number[][]) => xs.map(([x, h, w]) => flame(x, h, w)).join('');
+const wave = (y: number, amp: number, len: number, off = 0) =>
+  `M${-len + off} ${y}q${len / 4} ${-amp} ${len / 2} 0${`t${len / 2} 0`.repeat(Math.ceil(800 / len) + 2)}`;
+const sea = (y: number, amp: number, len: number, off = 0) => `${wave(y, amp, len, off)}V300H${-len + off}Z`;
+const cloud = (x: number, y: number, s: number) =>
+  `M${x - 60 * s} ${y}a${22 * s} ${22 * s} 0 0 1 ${20 * s} ${-26 * s}a${30 * s} ${30 * s} 0 0 1 ${54 * s} ${-8 * s}a${24 * s} ${24 * s} 0 0 1 ${36 * s} ${34 * s}Z`;
+
+const LEAF = 'M0 0C14-30 48-40 78-26C64 4 30 18 0 0Z';
+const LEAF_VEIN = 'M4-1C26-8 48-16 70-23M24-8 30-22M40-13 48-27M28-9 42 0M44-14 58-8';
+const Leaf = ({ x, y, s = 1, r = 0, c = 'ts-m' }: { x: number; y: number; s?: number; r?: number; c?: string }) => (
+  <g transform={`translate(${x} ${y}) rotate(${r}) scale(${s})`}>
+    <path className={c} d={LEAF} />
+    <path className="ts-line-d" d={LEAF_VEIN} />
+  </g>
+);
+const BOLT = 'M10-34-14 6H0L-10 36 18-8H4L16-34Z';
+const Bolt = ({ x, y, s, r = 0 }: { x: number; y: number; s: number; r?: number }) => (
+  <g transform={`translate(${x} ${y}) rotate(${r}) scale(${s})`}>
+    <path className="ts-glow" d={BOLT} />
+    <path className="ts-l" d={BOLT} />
+  </g>
+);
+/** A crystal standing on its foot, split down the middle into a lit and a shaded face. */
+const Shard = ({ x, y = 300, h, w, r = 0 }: { x: number; y?: number; h: number; w: number; r?: number }) => (
+  <g transform={`translate(${x} ${y}) rotate(${r})`}>
+    <path className="ts-l" d={`M0 0H${-w}V${-h * 0.72}L0 ${-h}Z`} />
+    <path className="ts-m" d={`M0 0H${w}V${-h * 0.66}L0 ${-h}Z`} />
+    <path className="ts-line-w" d={`M0 0V${-h}`} />
+  </g>
+);
+const Boulder = ({ x, w, h }: { x: number; w: number; h: number }) => (
+  <g transform={`translate(${x} 300)`}>
+    <path className="ts-d" d={`M${-w} 0 ${-w * 0.8} ${-h * 0.6} ${-w * 0.2} ${-h} ${w * 0.5} ${-h * 0.84} ${w} ${-h * 0.3} ${w} 0Z`} />
+    <path className="ts-m" d={`M${-w} 0 ${-w * 0.8} ${-h * 0.6} ${-w * 0.2} ${-h} ${w * 0.05} ${-h * 0.5} ${-w * 0.3} 0Z`} />
+    <path className="ts-l" d={`M${-w * 0.8} ${-h * 0.6} ${-w * 0.2} ${-h} ${w * 0.5} ${-h * 0.84} ${w * 0.05} ${-h * 0.5}Z`} />
+  </g>
+);
+const HEART = 'M0 9C-16-3-10-13-4-12Q-1-11 0-7Q1-11 4-12C10-13 16-3 0 9Z';
+const SPARK = 'M0-13Q1.5-1.5 13 0Q1.5 1.5 0 13Q-1.5 1.5-13 0Q-1.5-1.5 0-13Z';
+
+type Scene = { ground: ReactNode; mote: ReactNode };
+
+const SCENES: Record<PokemonType, Scene> = {
+  fire: {
+    ground: (
+      <>
+        <path className="ts-m" d={flames([[10, 250, 52], [70, 170, 44], [135, 105, 40], [205, 80, 40], [270, 110, 42], [335, 180, 46], [392, 260, 50]])} />
+        <path fill="#ff8f2e" d={flames([[24, 170, 38], [86, 112, 32], [150, 70, 30], [222, 56, 30], [286, 78, 32], [348, 124, 34], [396, 176, 36]])} />
+        <path fill="#ffd95a" d={flames([[16, 96, 24], [70, 62, 22], [128, 40, 20], [190, 32, 22], [250, 36, 22], [312, 60, 24], [380, 100, 26]])} />
+      </>
+    ),
+    mote: <path fill="#ffb347" d="M0 10C-9 6-7-3 1-12C1-5 8-3 7 4Q6 10 0 10Z" />,
+  },
+  water: {
+    ground: (
+      <>
+        <path className="ts-d" d={sea(170, 34, 190, 20)} />
+        <path className="ts-m" d={sea(214, 30, 160, -30)} />
+        <path className="ts-line-w" d={wave(214, 30, 160, -30)} />
+        <path className="ts-l" d={sea(258, 24, 130, 10)} />
+        <path className="ts-line-w" d={wave(258, 24, 130, 10)} />
+      </>
+    ),
+    mote: (
+      <>
+        <circle className="ts-l" r="10" opacity="0.55" />
+        <circle className="ts-ring" r="10" />
+        <path className="ts-line-w" d="M-5-3Q-4-6-1-7" />
+      </>
+    ),
+  },
+  grass: {
+    ground: (
+      <>
+        <path className="ts-d" d="M0 300V236Q100 206 200 232T400 224V300Z" />
+        <Leaf x={-14} y={250} s={2.1} r={-34} c="ts-m" />
+        <Leaf x={-20} y={170} s={1.7} r={-8} c="ts-d" />
+        <Leaf x={-10} y={300} s={1.8} r={-6} c="ts-l" />
+        <g transform="translate(400 0) scale(-1 1)">
+          <Leaf x={-14} y={240} s={2.1} r={-40} c="ts-m" />
+          <Leaf x={-20} y={150} s={1.6} r={-4} c="ts-d" />
+          <Leaf x={-10} y={302} s={1.9} r={-10} c="ts-l" />
+        </g>
+        <path className="ts-m" d="M110 300Q116 262 104 240Q128 262 126 300ZM140 300Q150 270 146 254Q162 274 156 300ZM232 300Q230 268 242 250Q246 276 248 300ZM264 300Q268 262 284 244Q282 272 280 300Z" />
+      </>
+    ),
+    mote: (
+      <g transform="translate(-10 4) scale(0.3)">
+        <path className="ts-l" d={LEAF} />
+        <path className="ts-line-d" d="M4-1C26-8 48-16 70-23" />
+      </g>
+    ),
+  },
+  electric: {
+    ground: (
+      <>
+        <path className="ts-ink" d={`${cloud(60, 52, 1.5)}${cloud(210, 34, 1.4)}${cloud(350, 54, 1.6)}M0 0H400V30H0Z`} />
+        <Bolt x={52} y={150} s={2.7} r={10} />
+        <Bolt x={350} y={156} s={2.9} r={-8} />
+        <Bolt x={126} y={96} s={1.2} r={16} />
+        <Bolt x={284} y={92} s={1.1} r={-14} />
+        <path className="ts-line-w" d="M52 246 38 268 56 274 44 300M350 258 366 276 346 282 358 300" />
+        <path className="ts-m" opacity="0.5" d="M0 300V284Q100 272 200 284T400 282V300Z" />
+      </>
+    ),
+    mote: <path className="ts-l" transform="scale(0.36)" d={BOLT} />,
+  },
+  psychic: {
+    ground: (
+      <>
+        {[42, 74, 108, 144, 184, 226].map((rad, i) => (
+          <path
+            key={rad}
+            className={i % 2 ? 'ts-ring-l' : 'ts-ring'}
+            strokeWidth={7 - i * 0.8}
+            opacity={1 - i * 0.12}
+            d={ring(200, 160, 96, (_, a) => rad + Math.sin(a * (5 + i) + i) * (4 + i * 1.6), 0.8)}
+          />
+        ))}
+        <path className="ts-m" opacity="0.55" d="M0 300V262Q50 236 92 268T200 276T308 268T400 258V300Z" />
+      </>
+    ),
+    mote: (
+      <>
+        <path className="ts-l" d="M-13 0Q0-12 13 0Q0 12-13 0Z" />
+        <circle className="ts-d" r="4.6" />
+        <circle fill="#fff" cx="1.4" cy="-1.4" r="1.4" />
+      </>
+    ),
+  },
+  ice: {
+    ground: (
+      <>
+        <Shard x={20} h={210} w={24} r={-6} />
+        <Shard x={72} h={140} w={20} r={8} />
+        <Shard x={330} h={150} w={20} r={-10} />
+        <Shard x={382} h={220} w={26} r={5} />
+        <Shard x={116} h={74} w={14} r={14} />
+        <Shard x={288} h={80} w={14} r={-16} />
+        <path fill="#fff" opacity="0.75" d="M0 300V282Q70 262 140 280T280 280T400 274V300Z" />
+      </>
+    ),
+    mote: <path className="ts-line-w" strokeWidth="2" d="M0-12V12M-10.4-6 10.4 6M-10.4 6 10.4-6M-3-10 0-7 3-10M-3 10 0 7 3 10M-10-2-7-4-8-8M10-2 7-4 8-8M-10 2-7 4-8 8M10 2 7 4 8 8" />,
+  },
+  fighting: {
+    ground: (
+      <>
+        <path className="ts-d" d={star(200, 155, 18, 330, 130)} />
+        <path className="ts-m" d={star(200, 155, 14, 176, 104)} />
+        <path className="ts-l" opacity="0.75" d={star(200, 155, 12, 116, 78)} />
+        <path className="ts-line-w" strokeWidth="4" d="M14 40 74 82M4 150H62M20 262 78 226M386 40 326 82M396 150H338M380 262 322 226" />
+      </>
+    ),
+    mote: <path fill="#ffe08a" d={star(0, 0, 7, 13, 6)} />,
+  },
+  poison: {
+    ground: (
+      <>
+        <path className="ts-m" d="M0 0H400V34Q392 56 382 36V92Q372 112 362 92V40Q348 26 334 44V70Q326 84 318 70V32Q290 18 262 30T200 24T132 30V58Q124 74 116 58V36Q98 26 84 42V112Q72 134 60 112V44Q48 30 36 46V70Q26 86 18 68V34H0Z" />
+        <path className="ts-d" d="M0 300V250Q60 226 120 252T250 250T400 240V300Z" />
+        <path className="ts-m" d="M0 300V276Q80 258 150 276T300 274T400 268V300Z" />
+        <g className="ts-l">
+          <circle cx="46" cy="246" r="15" /><circle cx="84" cy="262" r="8" /><circle cx="340" cy="240" r="18" /><circle cx="300" cy="260" r="9" /><circle cx="376" cy="262" r="10" />
+        </g>
+        <path className="ts-line-w" d="M36 242Q38 235 45 235M328 235Q331 227 339 226" />
+      </>
+    ),
+    mote: (
+      <>
+        <circle className="ts-l" r="10" opacity="0.7" /><circle className="ts-m" cx="9" cy="-10" r="4" /><path className="ts-line-w" d="M-5-2Q-4-6 0-6" />
+      </>
+    ),
+  },
+  ground: {
+    ground: (
+      <>
+        <path className="ts-d" d="M0 300V150L22 132H88L112 168V206H280V178L302 148H372L400 170V300Z" />
+        <path className="ts-m" d="M0 300V214Q90 184 190 222T400 206V300Z" />
+        <path className="ts-l" d="M0 300V258Q120 226 230 262T400 250V300Z" />
+        <path className="ts-line-d" strokeWidth="3" d="M60 300 74 276 62 262 82 246M74 276 98 270M310 300 298 278 318 264 306 252M298 278 274 272M4 176H100M290 176H396" />
+      </>
+    ),
+    mote: <path className="ts-l" d="M-9 4-5-7 5-8 10 1 3 8Z" />,
+  },
+  flying: {
+    ground: (
+      <>
+        <g fill="#fff">
+          <path opacity="0.45" d={`${cloud(60, 110, 1)}${cloud(338, 84, 1.1)}`} />
+          <path opacity="0.7" d={`${cloud(30, 236, 1.5)}${cloud(372, 226, 1.6)}`} />
+          <path opacity="0.9" d={`${cloud(110, 304, 1.5)}${cloud(230, 312, 1.4)}${cloud(330, 306, 1.6)}${cloud(10, 310, 1.4)}`} />
+        </g>
+        <path className="ts-line-w" strokeWidth="3" d="M20 60H128Q150 60 150 44T132 30T120 42M390 150H292Q272 150 272 134T288 122M0 166H84Q104 166 104 182T90 194" />
+      </>
+    ),
+    mote: (
+      <g transform="rotate(-30)">
+        <path fill="#fff" opacity="0.92" d="M-13 0Q-4-8 13-3Q4 6-13 0Z" /><path className="ts-line-d" d="M-16 1 8-2" />
+      </g>
+    ),
+  },
+  bug: {
+    ground: (
+      <>
+        {[[24, 40], [24, 98], [74, 69], [74, 11], [24, 156], [376, 300], [376, 242], [326, 271], [376, 184], [326, 213], [276, 300], [24, 300], [74, 271], [24, 242], [124, 300], [376, 40], [326, 11]].map(([x, y], i) => (
+          <path key={i} className={['ts-m', 'ts-d', 'ts-l'][i % 3]} opacity={0.9 - (i % 4) * 0.13} d={hex(x, y, 31)} />
+        ))}
+        <path className="ts-line-w" opacity="0.6" d="M400 0 270 70M400 0 330 124M400 0 300 20M300 20Q306 52 270 70M352 12Q354 34 336 38Q344 60 362 66M330 124Q318 88 270 70" />
+      </>
+    ),
+    mote: (
+      <>
+        <path className="ts-l" opacity="0.85" d="M0 0C-16-16-18 4 0 2C18 4 16-16 0 0ZM0 2C-12 4-10 14 0 5C10 14 12 4 0 2Z" /><path className="ts-line-d" strokeWidth="2" d="M0-6V9M0-6-4-11M0-6 4-11" />
+      </>
+    ),
+  },
+  rock: {
+    ground: (
+      <>
+        <path className="ts-d" opacity="0.7" d="M0 300V160L50 96 96 150 150 122 196 190 250 130 306 158 352 88 400 140V300Z" />
+        <Boulder x={36} w={70} h={132} /><Boulder x={364} w={74} h={146} /><Boulder x={132} w={50} h={62} /><Boulder x={268} w={52} h={70} /><Boulder x={200} w={40} h={36} />
+      </>
+    ),
+    mote: (
+      <>
+        <path className="ts-m" d="M-11 3-6-9 6-10 11-1 4 9-6 9Z" /><path className="ts-l" d="M-6-9 6-10 1-1-11 3Z" />
+      </>
+    ),
+  },
+  ghost: {
+    ground: (
+      <>
+        <circle className="ts-l" cx="316" cy="70" r="42" opacity="0.4" />
+        <path className="ts-ink" d="M22 300V196Q22 162 52 162T82 196V300ZM318 300V210Q318 180 344 180T370 210V300ZM100 300V240H92V226H100V212H114V226H122V240H114V300Z" />
+        <path className="ts-line-l" strokeWidth="3" d="M40 200H64M40 214H64M333 214H355M333 228H355" />
+        <path className="ts-m" opacity="0.8" d="M0 300V252C40 220 78 276 122 250S190 226 226 256S300 280 332 248S384 236 400 250V300Z" />
+        <path className="ts-l" opacity="0.5" d="M0 300V278C50 256 96 296 150 274S250 262 296 284S372 270 400 274V300Z" />
+        <path className="ts-ring-l" opacity="0.7" strokeWidth="4" d="M0 120C50 90 84 140 60 160S24 140 48 128M400 150C352 120 316 160 338 182S374 170 358 152" />
+      </>
+    ),
+    mote: (
+      <>
+        <path fill="#e2d0f7" d="M0 11C-13 11-12-3-3-7Q2-10 1-16C10-9 13 11 0 11Z" /><circle className="ts-ink" cx="-3.4" cy="3" r="2" /><circle className="ts-ink" cx="3.6" cy="3" r="2" />
+      </>
+    ),
+  },
+  dragon: {
+    ground: (
+      <>
+        {[0, 1, 2, 3].map((row) => (
+          <g key={row} className={row % 2 ? 'ts-m' : 'ts-d'}>
+            {Array.from({ length: 10 }, (_, i) => {
+              const x = i * 46 - (row % 2) * 23;
+              // The scales climb at the edges, leaving the middle clear.
+              const y = 312 - (3 - row) * 27 - Math.abs(x - 200) * 0.3;
+              return <path key={i} className="ts-scale" d={`M${x - 24} ${r1(y + 130)}V${r1(y + 6)}Q${x - 22} ${r1(y - 20)} ${x} ${r1(y - 40)}Q${x + 22} ${r1(y - 20)} ${x + 24} ${r1(y + 6)}V${r1(y + 130)}Z`} />;
+            })}
+          </g>
+        ))}
+        <g className="ts-l">
+          <path d="M262-10Q316 48 330 140Q302 60 262-10ZM300-10Q354 48 366 148Q340 60 300-10ZM338-10Q388 44 398 140Q374 56 338-10Z" />
+          <path opacity="0.7" d="M20 6Q54 56 58 128Q40 62 20 6ZM52 0Q84 48 86 110Q70 52 52 0Z" />
+        </g>
+      </>
+    ),
+    mote: (
+      <>
+        <path className="ts-l" d="M0 12C-11 8-9-2-2-6Q2-9 0-15C10-10 13 8 0 12Z" /><path fill="#fff" opacity="0.7" d="M0 9C-5 6-3 1 1-3C5 1 5 7 0 9Z" />
+      </>
+    ),
+  },
+  dark: {
+    ground: (
+      <>
+        <path fill="#c9b8e8" opacity="0.9" d="M346 24A48 48 0 1 0 376 108A40 40 0 1 1 346 24Z" />
+        <path className="ts-m" d="M0 300V190L18 120 34 186 52 146 74 214 98 178 122 244 160 226 200 254 246 228 282 240 300 176 324 220 346 140 366 200 384 128 400 180V300Z" />
+        <path className="ts-ink" d="M0 300V240L24 196 44 246 70 214 96 266 140 250 200 276 262 252 304 264 330 214 356 252 380 200 400 240V300Z" />
+        <path fill="#ff5a5a" d="M40 268 54 272 44 278ZM74 268 60 272 70 278ZM330 262 342 266 333 271ZM360 262 348 266 357 271Z" />
+      </>
+    ),
+    mote: <path fill="#d9ccf2" transform="scale(0.8)" d={SPARK} />,
+  },
+  steel: {
+    ground: (
+      <>
+        <g fillRule="evenodd">
+          <path className="ts-m" d={`${gear(34, 86, 12, 74)}${ring(34, 86, 32, () => 30)}`} />
+          <path className="ts-d" d={`${gear(372, 74, 10, 60)}${ring(372, 74, 32, () => 24)}`} />
+          <path className="ts-d" d={`${gear(116, 24, 9, 40)}${ring(116, 24, 24, () => 15)}`} />
+          <path className="ts-l" d={`${gear(372, 206, 12, 58)}${ring(372, 206, 32, () => 24)}`} />
+        </g>
+        <path className="ts-d" d="M0 300V232H120L144 256H256L280 232H400V300Z" />
+        <path className="ts-m" d="M0 300V244H114L138 268H262L286 244H400V300Z" />
+        <path className="ts-line-w" d="M0 244H114L138 268H262L286 244H400" />
+        <g className="ts-l"><circle cx="20" cy="272" r="6" /><circle cx="62" cy="272" r="6" /><circle cx="104" cy="272" r="6" /><circle cx="296" cy="272" r="6" /><circle cx="338" cy="272" r="6" /><circle cx="380" cy="272" r="6" /></g>
+      </>
+    ),
+    mote: <path className="ts-l" fillRule="evenodd" d={`${hex(0, 0, 11)}${ring(0, 0, 16, () => 5)}`} />,
+  },
+  fairy: {
+    ground: (
+      <>
+        <g fill="none" strokeWidth="13" opacity="0.7">
+          <path stroke="#ffb3c7" d="M-10 260A210 210 0 0 1 410 260" /><path stroke="#ffe39a" d="M4 260A196 196 0 0 1 396 260" /><path stroke="#a8e6cf" d="M18 260A182 182 0 0 1 382 260" /><path stroke="#a9cdfb" d="M32 260A168 168 0 0 1 368 260" />
+        </g>
+        <path className="ts-m" d="M0 300V230Q80 196 170 246T400 220V300Z" />
+        <path className="ts-l" d="M0 300V266Q110 236 210 272T400 256V300Z" />
+        <g fill="#fff"><path transform="translate(40 252) scale(1.5)" d={HEART} /><path transform="translate(92 276)" d={HEART} /><path transform="translate(356 246) scale(1.6)" d={HEART} /><path transform="translate(306 276)" d={HEART} /></g>
+      </>
+    ),
+    mote: <path fill="#fff" opacity="0.95" d={SPARK} />,
+  },
+  normal: {
+    ground: (
+      <>
+        <path className="ts-m" opacity="0.5" d={star(200, 150, 16, 330, 60)} />
+        <circle className="ts-l" cx="200" cy="150" r="96" opacity="0.35" />
+        <path className="ts-d" d="M0 300V226Q90 188 190 232T400 214V300Z" />
+        <path className="ts-m" d="M0 300V262Q110 232 220 266T400 252V300Z" />
+      </>
+    ),
+    mote: (
+      <g className="ts-l">
+        <ellipse cy="4" rx="7" ry="6" /><circle cx="-9" cy="-3" r="3" /><circle cx="-3.4" cy="-8" r="3" /><circle cx="3.4" cy="-8" r="3" /><circle cx="9" cy="-3" r="3" />
+      </g>
+    ),
+  },
+};
+
+/** Where motes hang: x, y, scale, turn. Clear of the middle, where the sprite is. */
+const SPOTS_A = [[96, 62, 1.4, -14], [52, 128, 1, 20], [150, 30, 0.9, 8], [306, 128, 1.1, -8], [246, 34, 1, 24]] as const;
+const SPOTS_B = [[318, 52, 1.5, 12], [362, 116, 1.1, -18], [276, 84, 0.9, 6], [118, 112, 1, -10]] as const;
+
+const tint = (t: PokemonType) => ({ ['--c' as string]: `var(--type-${t})` }) as CSSProperties;
+const motes = (t: PokemonType, spots: typeof SPOTS_A | typeof SPOTS_B) => (
+  <g style={tint(t)}>
+    {spots.map(([x, y, s, r]) => <g key={x} transform={`translate(${x} ${y}) rotate(${r}) scale(${s})`}>{SCENES[t].mote}</g>)}
+  </g>
+);
+
+export const TypeScene = memo(function TypeScene({ types }: { types: readonly string[] }) {
+  const [t1, t2] = types as PokemonType[];
+  const svg = { viewBox: '0 0 400 300', preserveAspectRatio: 'xMidYMax slice', focusable: false };
+  return (
+    <span className={`ts${t2 ? ' is-dual' : ''}`} data-scene={types.join('/')} aria-hidden="true">
+      <svg {...svg} className="ts-ground" style={tint(t1)}>{SCENES[t1].ground}</svg>
+      {t2 && <svg {...svg} className="ts-ground is-second" style={tint(t2)}>{SCENES[t2].ground}</svg>}
+      <svg {...svg} className="ts-air">
+        {motes(t1, SPOTS_A)}
+        {motes(t2 ?? t1, SPOTS_B)}
+      </svg>
+    </span>
+  );
+});

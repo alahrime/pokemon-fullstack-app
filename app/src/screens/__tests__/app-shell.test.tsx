@@ -13,7 +13,7 @@ beforeEach(() => {
 describe('App shell', () => {
   it('mirrors the screen into the URL hash and follows the hash back', async () => {
     const { container } = renderApp(<App />);
-    fireEvent.click(container.querySelector('.landing-route')!);
+    goTo(container, 'Report');
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/analyze\/report\?mon=[a-z0-9_]+&iv=\d+-\d+-\d+&league=great$/));
     act(() => {
       window.location.hash = '#/analyze/rankings';
@@ -26,7 +26,7 @@ describe('App shell', () => {
     window.location.hash = '#/nope';
     const before = history.length;
     const { container } = renderApp(<App />);
-    expect(container.querySelector('.landing-route')).toBeTruthy();
+    expect(container.querySelector('.lg-panels')).toBeTruthy();
     await waitFor(() => expect(window.location.hash).toBe('#/'));
     expect(history.length).toBe(before);
   });
@@ -58,7 +58,7 @@ describe('App shell', () => {
   it('starts on the landing page, where the search is the page', () => {
     const { container } = renderApp(<App />);
     expect(container.querySelector('.nav-search, #nav-species')).toBeFalsy();
-    expect(container.querySelector('.landing-route')).toBeTruthy();
+    expect(container.querySelector('.lg-panels')).toBeTruthy();
   });
 
   it('moves between screens from the nav', async () => {
@@ -108,7 +108,7 @@ describe('App shell', () => {
     goTo(container, 'Battle');
     await waitFor(() => expect(container.querySelectorAll('.bt-side').length).toBe(2));
     fireEvent.click(container.querySelector('.nav-brand')!);
-    await waitFor(() => expect(container.querySelector('.landing-route')).toBeTruthy());
+    await waitFor(() => expect(container.querySelector('.lg-panels')).toBeTruthy());
   });
 });
 

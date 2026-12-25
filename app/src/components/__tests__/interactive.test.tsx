@@ -39,7 +39,7 @@ describe('App shell', () => {
     // Identify the screen by the screen, not by the absent nav search: that
     // search has moved to the Report, so its absence no longer distinguishes
     // anything and the assertion would pass however broken the brand was.
-    expect(container.querySelector('.landing-route')).toBeTruthy();
+    expect(container.querySelector('.lg-panels')).toBeTruthy();
   });
   it('keeps the species picker on the Report rather than in the nav', () => {
     // It sat in the nav and was inert on four of the six screens, since only

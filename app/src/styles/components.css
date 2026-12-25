@@ -3469,55 +3469,9 @@ textarea.input { min-height: 90px; resize: vertical; }
 /* ═══════════════════════════════════════════════════════════════════════════
    LANDING — the way in.
 
-   Only what Tailwind cannot express lives here: the aurora behind the hero,
-   the accent underline that draws itself, the route cards' corner chamfer.
-   Every flex/grid/gap/padding decision on this screen is a utility in the TSX,
-   which is why this block is short for the amount of page it describes.
+   The hero's stacking and its aurora. Everything else on the landing page —
+   league panels, the live board, its cards — is in meta.css.
    ═══════════════════════════════════════════════════════════════════════ */
-
-/* The strongest-in-league leaderboard.
-
-   A grid of six built cards is the Show 6 roster everywhere else in this app,
-   and this section was read as a team because of it — which mattered, because
-   it lists Forretress and Forretress (Shadow) and no legal team may hold both.
-   The ordinal is the fix: a numbered list is a ranking, and six unnumbered
-   cards are a roster. It sits on the card rather than beside it so the row
-   keeps its shape at every width. */
-.landing-featured {
-  display: grid;
-  /* Three, so six cards land as an even 3x2 rather than as one thin strip.
-     `auto-fit` at 190px gave six columns of ~192px at desk width — a row of
-     slivers next to the 393px cards the team screens use for the same
-     component. Three divides six the way `.team-slots` divides a roster, and
-     the cards get the width to carry what is on them. */
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-@media (max-width: 900px) {
-  .landing-featured { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 560px) {
-  .landing-featured { grid-template-columns: minmax(0, 1fr); }
-}
-.landing-featured > li { position: relative; min-width: 0; }
-.landing-featured-pos {
-  position: absolute;
-  top: -9px;
-  left: -7px;
-  z-index: 2;
-  min-width: 22px;
-  padding: 1px 5px;
-  text-align: center;
-  font-size: var(--text-2xs);
-  line-height: 1.5;
-  color: var(--color-bg);
-  background: var(--color-text);
-  /* Same chamfer language as the cards it marks. */
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%);
-}
 
 .landing-hero {
   position: relative;
@@ -3562,133 +3516,6 @@ textarea.input { min-height: 90px; resize: vertical; }
   to   { transform: translate3d(3%, 2%, 0) scale(1.08); }
 }
 
-.landing-title {
-  font-family: var(--font-heading);
-  font-weight: var(--font-heading-weight);
-  font-size: clamp(38px, 7vw, 84px);
-  line-height: 0.94;
-  letter-spacing: var(--tracking-tight);
-  /* A line-height under 1 makes the box SHORTER than the glyphs it contains —
-     at 84px the descenders hang 6px below the border box. Margin alone cannot
-     see that overhang, so the following paragraph collided with the headline.
-     Padding reserves the space the line box does not account for.
-
-     Deliberately sets no `margin`: spacing here belongs to the utility in the
-     TSX, and since components.css loads after Tailwind a `margin: 0` would
-     silently beat `mb-6` and reintroduce exactly that collision. Component
-     classes own appearance; utilities own layout. */
-  padding-bottom: 0.08em;
-}
-
-/* The accent half of the headline, underscored by a rule that wipes in once.
-   Drawn with a pseudo-element rather than a border so it can start at zero
-   width without the text reflowing.
-
-   Deliberately sets no `color`: the fill is a clipped gradient applied by
-   utilities in the TSX, and a colour here would win the cascade (components
-   load after Tailwind) and paint over it. */
-.landing-title-accent {
-  position: relative;
-  /* The clipped gradient paints the glyphs; the underline needs its own
-     opaque colour since it cannot inherit a transparent one. */
-  --rule-color: var(--color-accent);
-}
-.landing-title-accent::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  bottom: -0.12em;
-  height: 3px;
-  width: 100%;
-  background: linear-gradient(90deg, var(--rule-color, var(--color-accent)), transparent);
-  transform-origin: left;
-  animation: landing-rule var(--dur-5) var(--ease-out) both;
-}
-
-@keyframes landing-rule {
-  from { transform: scaleX(0); }
-  to   { transform: scaleX(1); }
-}
-
-.landing-stat-value {
-  font-size: var(--size-h4);
-  font-weight: 700;
-  display: block;
-  line-height: 1.1;
-}
-
-/* Route cards. Each carries its own --route-hue; everything below is derived
-   from it, so adding a route means adding one colour and nothing else. */
-.landing-route {
-  position: relative;
-  overflow: hidden;
-  text-align: left;
-  border: var(--border-hairline) solid var(--rule-strong);
-  background: transparent;
-  color: inherit;
-  padding: var(--space-5);
-  min-height: 190px;
-  clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 11px, 100% 100%, 11px 100%, 0 calc(100% - 11px));
-  transition:
-    border-color var(--dur-2) var(--ease-out),
-    transform var(--dur-2) var(--ease-out),
-    box-shadow var(--dur-2) var(--ease-out);
-}
-
-/* The hue arrives as a wash that only becomes fully visible on approach —
-   at rest the six cards read as a calm set, on hover the one under the
-   cursor commits to its colour. */
-.landing-route::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(120% 80% at 0% 0%, color-mix(in oklab, var(--route-hue) 22%, transparent), transparent 62%);
-  opacity: 0.45;
-  transition: opacity var(--dur-2) var(--ease-out);
-  pointer-events: none;
-}
-
-/* A rail down the leading edge, in the card's own hue. Gives the six a shared
-   anatomy so they scan as one family rather than six unrelated tiles. */
-.landing-route::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 11px;
-  bottom: 0;
-  width: 3px;
-  background: linear-gradient(to bottom, var(--route-hue), transparent 85%);
-  pointer-events: none;
-}
-
-.landing-route:hover,
-.landing-route:focus-visible {
-  border-color: color-mix(in oklab, var(--route-hue) 70%, transparent);
-  transform: translateY(-3px);
-  box-shadow: 0 10px 30px -12px color-mix(in oklab, var(--route-hue) 55%, transparent);
-}
-.landing-route:hover::before,
-.landing-route:focus-visible::before { opacity: 1; }
-
-.landing-route-glyph {
-  font-size: 26px;
-  line-height: 1;
-  color: var(--route-hue);
-  transition: transform var(--dur-3) var(--ease-spring);
-}
-.landing-route:hover .landing-route-glyph { transform: scale(1.18) rotate(-6deg); }
-
-.landing-route-kicker { color: color-mix(in oklab, var(--route-hue) 75%, var(--text-muted)); }
-
-.landing-route-arrow {
-  color: var(--route-hue);
-  opacity: 0;
-  transform: translateX(-8px);
-  transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
-}
-.landing-route:hover .landing-route-arrow,
-.landing-route:focus-visible .landing-route-arrow { opacity: 1; transform: translateX(0); }
 
 /* ═══════════════════════════════════════════════════════════════════════════
    BOARD — user-reorderable panels.
@@ -3747,31 +3574,6 @@ textarea.input { min-height: 90px; resize: vertical; }
   color: var(--color-accent);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .landing-hero-glow { animation: none; }
-  .landing-title-accent::after { animation: none; }
-  .landing-route:hover { transform: none; }
-}
-
-/* The entrance the landing page's staggered reveals animate on. Kept here
-   rather than as a Tailwind arbitrary keyframe so the reduced-motion override
-   below can reach it. */
-@keyframes landing-rise {
-  from { opacity: 0; transform: translateY(14px); }
-  to   { opacity: 1; transform: none; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  /* Everything on the landing page reveals with landing-rise; without this the
-     content would sit permanently at opacity 0, because the animation is what
-     brings it in. Snap to the end state instead of animating to it. */
-  .landing [style*='landing-rise'],
-  .landing [class*='landing-rise'] {
-    animation: none !important;
-    opacity: 1 !important;
-    transform: none !important;
-  }
-}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    INTERACTIVE CURSORS — one rule, so this cannot regress again.
@@ -4193,14 +3995,11 @@ button:disabled,
 
 @media (prefers-reduced-motion: reduce) {
   .nav-tab, .nav-tab::after, .nav-tab-glyph,
-  .rank-art, .rank-art::before, .rank-row,
-  .landing-route, .landing-route::before, .landing-route-glyph, .landing-route-arrow {
+  .rank-art, .rank-art::before, .rank-row {
     transition: none;
   }
   .nav-tab:hover .nav-tab-glyph,
-  .landing-route:hover .landing-route-glyph,
   .rank-row:hover .rank-art { transform: none; }
-  .landing-route:hover, .landing-route:focus-visible { transform: none; }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -7711,43 +7510,10 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
   .section-rail .nav-tab { width: auto; flex: none; }
 }
 
-/* Desktop with a mouse: the nav and the rail tuck away to a lit edge strip
-   and overlay the page when the pointer reaches that edge, so the screens get
-   the full viewport, at any width. Touch keeps the layout above. --nav-h becomes
-   the strip, so everything pinned under the nav now pins under the strip.
-   Their menus (theme, bell) are descendants, so :hover holds while using them;
-   :focus-visible opens them for the keyboard without a click leaving them open. */
-@media (hover: hover) {
-  :root { --edge-peek: 6px; --nav-h: var(--edge-peek); }
-  .nav, .section-rail {
-    position: fixed;
-    transition: transform var(--dur-3) var(--ease-out) 180ms; /* the delay forgives a brief slip off the edge */
-  }
-  .nav {
-    top: 0; left: 0; right: 0;
-    transform: translateY(calc(-100% + var(--edge-peek)));
-  }
-  .section-rail {
-    top: 0; bottom: 0; left: 0; z-index: 45; /* under the nav's 50 */
-    width: var(--rail-w);
-    padding: calc(var(--space-6) + var(--edge-peek)) var(--space-3) var(--space-4);
-    overflow-y: auto;
-    background: var(--surface-1);
-    border-right: var(--border-strong) solid var(--rule-strong);
-    transform: translateX(calc(-100% + var(--edge-peek)));
-    flex-direction: column; /* undo the <=767px row strip */
-  }
-  .section-rail .nav-tab { width: 100%; }
-  .nav:hover, .nav:has(:focus-visible),
-  .section-rail:hover, .section-rail:has(:focus-visible) {
-    transform: none;
-    transition-delay: 0s;
-  }
-  .shell.has-rail { max-width: var(--shell-max); display: block; }
-}
-@media (hover: hover) and (prefers-reduced-motion: reduce) {
-  .nav, .section-rail { transition: none; }
-}
+/* The nav and the rail used to tuck away to a 6px edge strip on desktop and
+   reveal only when the pointer found the top of the window — every screen was
+   two gestures from every other. Both now stay put: the bar is sticky glass
+   (meta.css) and the rail is a sticky column beside the screen. */
 
 .challenge-card {
   padding: var(--space-3);
@@ -8326,48 +8092,6 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
 .report-search .nav-search-glyph, .landing-search-input .nav-search-glyph,
 .report-search:focus-within .nav-search-glyph, .landing-search-input:focus-within .nav-search-glyph { color: var(--spot); }
 
-/* The landing mascot is a plain button around a sprite: no chrome, but it lifts on hover and keeps a focus ring. */
-.landing-mascot { background: none; border: 0; padding: var(--space-3); cursor: pointer; line-height: 0; transition: transform var(--dur-2) var(--ease-out); }
-.landing-mascot:hover { transform: translateY(-3px); }
-.landing-mascot:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; }
-@media (prefers-reduced-motion: reduce) { .landing-mascot { transition: none; } }
-
-/* Up to eighteen Porygon2 flank the landing title: three to a column, three columns a side, as many columns as the
-   width allows (the one nearest the title always stays). The middle of each column bows outward. Below 760px the
-   two groups become a row above and a row below the title. */
-.landing-title-row { display: grid; grid-template-columns: auto auto auto; align-items: center; justify-content: center; gap: var(--space-8, 3rem); }
-/* The size follows the width: what is left beside the title, shared by eight columns, capped at 116px. */
-.landing-mascots { --m: clamp(56px, calc((100vw - 760px) / 8 - 14px), 116px); display: flex; align-items: center; gap: 14px; }
-.landing-mascots.is-left { flex-direction: row-reverse; }
-.landing-mascot-col { display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.landing-mascots .landing-mascot { padding: 0; }
-/* The sprite states its size inline; !important lets the width decide it. */
-.landing-mascot .mascot-tint { width: var(--m) !important; height: var(--m) !important; }
-.landing-mascots.is-left .landing-mascot:nth-child(2) { translate: calc(var(--m) * -0.22) 0; }
-.landing-mascots.is-right .landing-mascot:nth-child(2) { translate: calc(var(--m) * 0.22) 0; }
-/* Facing: every other one is mirrored. */
-.landing-mascot .mascot-tint { scale: var(--mascot-flip, 1) 1; }
-.landing-mascot-col[data-col='1'] { display: none; }
-.landing-mascot-col[data-col='2'] { display: none; }
-.landing-mascot-col[data-col='3'] { display: none; }
-@media (min-width: 1000px) { .landing-mascot-col[data-col='1'] { display: flex; } }
-@media (min-width: 1280px) { .landing-mascot-col[data-col='2'], .landing-mascot-col[data-col='3'] { display: flex; } }
-/* Hue first, then the Shadow aura, so the aura stays violet whatever the body is turned to. */
-.sprite-shadow.mascot-tint img {
-  filter:
-    var(--mascot-tone, hue-rotate(0deg))
-    drop-shadow(0 0 5px color-mix(in srgb, var(--shadow-aura) 85%, transparent))
-    drop-shadow(0 0 14px color-mix(in srgb, var(--shadow-aura-deep) 70%, transparent));
-}
-@media (max-width: 760px) {
-  .landing-title-row { grid-template-columns: 1fr; gap: var(--space-4); }
-  .landing-mascots, .landing-mascots.is-left { flex-direction: row; justify-content: center; }
-  .landing-mascots.is-left { order: -1; }
-  .landing-mascot-col { flex-direction: row; gap: var(--space-3); }
-  .landing-mascots .landing-mascot:nth-child(2) { translate: 0 0; }
-  /* The sprite states its size inline; a phone needs three across, so the width yields (!important beats inline). */
-  .landing-mascots { --m: min(116px, 26vw); }
-}
 
 /* The shiny star, in the header: no label, a five-point star that lights up and throws sparkles, like a shiny
    appearing in the games. The glow is on the wrapper because a clip-path would cut it off the star itself. */

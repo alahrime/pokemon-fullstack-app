@@ -1,21 +1,18 @@
 import { Suspense } from 'react';
 import { isChunkError, lazyChunk } from './lib/lazyChunk';
-import { AppStateProvider, leaguePatch, useAppState } from './state/AppState';
-import { SECTIONS, sectionOf } from './lib/screens';
+import { AppStateProvider, useAppState } from './state/AppState';
+import { sectionOf } from './lib/screens';
 import { ThemeProvider } from './state/ThemeContext';
 import { SessionProvider } from './state/SessionContext';
 import { ChannelListProvider } from './state/ChannelListContext';
 import { ChatDockRequestProvider } from './state/ChatDockContext';
-import { ThemeMenu } from './components/ThemeMenu';
-import { NotificationBell } from './components/NotificationBell';
 import { NotificationsProvider } from './state/NotificationsContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Toaster } from './components/Toaster';
 import { HudGround, LoadingPanel } from './components/Hud';
 import { SiteFooter } from './components/SiteFooter';
 import { ChatDock } from './components/ChatDock';
-import { ShinyStar } from './components/ShinyStar';
-import { LeagueTabs } from './components/LeagueTabs';
+import { CommandNav } from './components/CommandNav';
 import { SectionRail } from './components/SectionRail';
 import { useBadges } from './state/useBadges';
 import { LandingScreen } from './screens/LandingScreen';
@@ -63,65 +60,6 @@ const ChatScreen = lazyChunk(() => import('./screens/ChatScreen').then((m) => ({
 const FriendsScreen = lazyChunk(() =>
   import('./screens/FriendsScreen').then((m) => ({ default: m.FriendsScreen })),
 );
-function Nav() {
-  const { state, set, patch } = useAppState();
-  const leagues = <LeagueTabs value={state.league} onChange={(id) => patch(leaguePatch(id, null))} />;
-  return (
-    <>
-    {/* Phones only (CSS): the full nav is 231px there, too much to keep on
-        screen, so only the league tabs stay pinned and the rest scrolls away.
-        The nav hides its own league tabs at that width. */}
-    <div className="nav-slim">{leagues}</div>
-    <div className="nav flex-wrap">
-      <button
-        className="nav-brand"
-        onClick={() => set('screen', 'landing')}
-        title="Back to the start"
-      >
-        PARAGON<span className="text-(--color-accent)">/</span>IV
-      </button>
-      <ShinyStar />
-      <nav className="flex items-stretch gap-1 flex-wrap" aria-label="Sections">
-        {SECTIONS.map((s) => {
-          const active = sectionOf(state.screen)?.id === s.id;
-          return (
-            <button
-              key={s.id}
-              className={`nav-section${active ? ' is-active' : ''}`}
-              data-section={s.id}
-              style={{ ['--tab-hue' as string]: s.hue }}
-              aria-current={active ? 'page' : undefined}
-              onClick={() => set('screen', s.screens[0])}
-              title={s.blurb}
-            >
-              <span className="nav-tab-glyph" aria-hidden="true">{s.glyph}</span>
-              <span className="nav-tab-label">{s.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-      {/* League and theme travel together on the right. Left loose in the
-          wrapping nav, the theme trigger was small enough to be the only item
-          pushed onto a second row, where its panel then opened off-screen. */}
-      <div className="nav-right">
-        {leagues}
-        <button
-          className={`nav-account${state.screen === 'account' ? ' is-active' : ''}`}
-          aria-current={state.screen === 'account' ? 'page' : undefined}
-          onClick={() => set('screen', 'account')}
-          title="Sign in, and choose the name Paragon knows you by"
-          aria-label="Account"
-        >
-          <span aria-hidden="true">◉</span><span className="nav-account-label"> Account</span>
-        </button>
-        <NotificationBell />
-        <ThemeMenu />
-      </div>
-    </div>
-    </>
-  );
-}
-
 /** Audits reachable by query string, kept out of the nav. */
 const AUDIT = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('audit');
 
@@ -228,7 +166,7 @@ function Shell() {
     <div className="flex min-h-screen flex-col font-(family-name:--font-body)">
       <HudGround />
       <div className="hud-content contents">
-        <Nav />
+        <CommandNav badges={badges} />
         <div className={wide ? 'relative z-[2] w-full' : `shell mx-auto w-full px-6 pt-6 pb-16${section ? ' has-rail' : ''}`}>
           {section && (
             <SectionRail section={section} screen={state.screen} badges={badges} onGo={(s) => patch({ screen: s, activeTournamentId: null })} />

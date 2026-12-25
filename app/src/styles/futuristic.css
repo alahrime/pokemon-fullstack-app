@@ -257,11 +257,6 @@
   background-image: linear-gradient(180deg, color-mix(in srgb, var(--color-accent) 7%, transparent), transparent 40%);
 }
 
-/* — landing: featured cards rise on approach — */
-.landing-featured > li { transition: transform var(--dur-3) var(--ease-out); }
-.landing-featured > li:hover { transform: translateY(-3px); }
-
 @media (prefers-reduced-motion: reduce) {
-  .tournament-card, .section-rail .nav-tab, .chat-rail-list > *, .swap-row, .core-row, .bt-list > *, .pillar-list > li, .landing-featured > li { transition: none; }
   .challenge-sheet { animation: none; }
 }

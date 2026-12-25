@@ -242,18 +242,11 @@ describe('AddPokemonModal', () => {
 });
 
 describe('LandingScreen', () => {
-  it('opens a featured Pokémon straight into its report', () => {
+  it('switches league from a league panel', () => {
     const { container } = renderApp(<LandingScreen />);
-    const card = container.querySelector('.pc');
-    expect(card).toBeTruthy();
-    fireEvent.click(card!);
-  });
-
-  it('routes to a screen from the Where to go cards', () => {
-    const { container } = renderApp(<LandingScreen />);
-    const routes = container.querySelectorAll('.landing-route');
-    expect(routes.length).toBeGreaterThan(0);
-    fireEvent.click(routes[0]);
+    const ultra = container.querySelector('.lg-panel[data-league="ultra"]')!;
+    fireEvent.click(ultra);
+    expect(ultra.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('searching commits the pick and clears any carried-over moves', async () => {

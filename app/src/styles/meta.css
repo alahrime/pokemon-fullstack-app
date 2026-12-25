@@ -335,39 +335,185 @@
   gap: var(--space-4);
   padding-top: var(--space-4);
 }
+/* The machined plate the deck and the makeup readout are set in. Edge and face
+   are two chamfered layers behind the content, not a clip on the panel: a clip
+   would cut the cast shadow, and a border breaks at the cut corners (.seg-lit
+   does the same). The edge runs light to dark, so the plate reads as lit from
+   above. */
+.meta-plate {
+  --cut: 12px;
+  --plate-edge: color-mix(in oklab, var(--color-accent-2) 30%, var(--color-text));
+  position: relative;
+  isolation: isolate;
+  padding: var(--space-3) var(--space-4);
+  filter: drop-shadow(0 10px 14px rgb(0 0 0 / 0.28));
+}
+.meta-plate::before,
+.meta-plate::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--plate-edge) 62%, var(--surface-1)),
+    color-mix(in srgb, var(--plate-edge) 26%, var(--surface-1)));
+}
+.meta-plate::after {
+  inset: 1px;
+  z-index: -1;
+  --cut: 11.6px;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--color-text) 9%, transparent), transparent 2px),
+    radial-gradient(70% 160% at 0 0, color-mix(in srgb, var(--color-accent) 9%, transparent), transparent 70%),
+    radial-gradient(60% 160% at 100% 0, color-mix(in srgb, var(--color-accent-2) 8%, transparent), transparent 70%),
+    linear-gradient(180deg, var(--surface-2), var(--surface-1));
+}
+.meta-plate .hud-label { font-size: var(--text-xs); color: color-mix(in srgb, var(--color-accent-2-700) 82%, var(--color-text)); }
+
+/* One row when it fits, and wrapping by content when it does not. Role picks
+   what is ranked and takes the accent; View and Shields pick how it is read and
+   take the signal colour. */
 .meta-controls {
   position: sticky;
   top: var(--nav-h);
   z-index: 20;
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-4) var(--space-6);
-  padding: var(--space-3) var(--space-4);
-  background: color-mix(in oklab, var(--surface-1) 86%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: var(--border-hairline) solid var(--rule-hairline);
-  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+  gap: var(--space-3) var(--space-5);
 }
-.meta-control { display: grid; gap: var(--space-1); min-width: 0; max-width: 100%; }
-.meta-sim { display: grid; gap: 4px; margin-left: auto; min-width: 220px; }
-.meta-sim .hud-label { display: inline-flex; align-items: center; gap: var(--space-2); }
-.meta-sim { grid-template-columns: auto 1fr; align-items: center; column-gap: var(--space-2); }
-.meta-sim-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mt-lose); box-shadow: 0 0 10px var(--mt-lose); }
-.meta-sim.is-ready .meta-sim-dot { background: var(--mt-good); box-shadow: 0 0 10px var(--mt-good); }
-.meta-sim-bar { grid-column: 1 / -1; height: 3px; background: var(--rule-hairline); overflow: hidden; }
-.meta-sim-bar > span { display: block; height: 100%; background: linear-gradient(90deg, var(--color-accent), var(--color-accent-2, var(--color-accent))); transition: width var(--dur-2) linear; }
-.meta-sim.is-ready .meta-sim-bar { opacity: 0.4; }
+.meta-control {
+  --t1: var(--color-accent-2);
+  /* Capped by contrast, not taste: the label holds 4.5:1 on the slab's bright
+     edge in every theme. The accent is darker than the signal, so it takes more. */
+  --slab-hi: 34%;
+  --slab-lo: 18%;
+  display: grid;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.meta-control.is-role { --t1: var(--color-accent); --slab-hi: 44%; }
+.meta-control .seg-btn {
+  flex: 1 1 auto;
+  min-height: 38px;
+  gap: 7px;
+  padding: 0 10px;
+  font-size: var(--text-sm);
+  letter-spacing: 0.03em;
+}
+/* No index numbers here: every option is marked by its icon or its count. */
+.meta-control .seg-btn.seg-btn::before { content: none; }
+/* As many shields as are up: none is one hollow and faint, two overlap. */
+.meta-shields { display: inline-flex; }
+.meta-shields svg { fill: color-mix(in srgb, currentColor 35%, transparent); }
+.meta-shields svg + svg { margin-left: -6px; }
+.meta-shields.is-0 svg { fill: none; stroke-dasharray: 3 3; }
+/* The well the slab rides in: shaded at the top, so the slab stands proud of it. */
+.meta-control .seg-lit::before { box-shadow: inset 0 6px 8px -5px rgb(0 0 0 / 0.45); }
 
-.meta-share { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--space-2) var(--space-4); }
-.meta-share-bar { display: flex; height: 22px; gap: 2px; overflow: hidden; clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%); }
-.meta-share-seg { display: grid; place-items: center; min-width: 3px; transition: flex-grow var(--dur-4) var(--ease-out); }
-.meta-share-seg img { width: 16px; height: 16px; filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.5)); }
-.meta-share-legend { grid-column: 2; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--text-xs); color: var(--text-muted); text-transform: capitalize; }
-.meta-share-key { display: inline-flex; align-items: center; gap: 6px; }
-.meta-share-key i { width: 9px; height: 9px; display: inline-block; }
-.meta-share-key b { color: var(--color-text); font-weight: 600; }
+.meta-share { display: grid; gap: var(--space-3); }
+.meta-share-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.meta-sim {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  color: var(--color-text);
+}
+.meta-sim-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--mt-lose); box-shadow: 0 0 10px var(--mt-lose); }
+.meta-sim.is-ready .meta-sim-dot { background: var(--mt-good); box-shadow: 0 0 0 1px color-mix(in srgb, var(--mt-good) 50%, var(--color-text)), 0 0 10px var(--mt-good); }
+/* Out of flow, so nothing moves when the run finishes and it goes. */
+.meta-sim-bar { position: absolute; inset: auto 0 -6px; height: 3px; background: var(--rule-hairline); overflow: hidden; }
+.meta-sim-bar > span { display: block; height: 100%; background: linear-gradient(90deg, var(--color-accent), var(--color-accent-2)); transition: width var(--dur-2) linear; }
+
+/* A row of keys: lit top edge, shaded foot. The hairline ring is mixed toward the
+   text colour, which is what separates dark and ghost from a dark page and
+   electric and ice from a light one. */
+.meta-share-bar { display: flex; height: 34px; gap: 3px; }
+.meta-share-seg {
+  display: grid;
+  place-items: center;
+  min-width: 6px;
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--type) 78%, #fff),
+    var(--type) 32%,
+    color-mix(in srgb, var(--type) 70%, #000));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--type) 45%, var(--color-text)),
+    inset 0 2px 0 rgb(255 255 255 / 0.28),
+    inset 0 -4px 0 rgb(0 0 0 / 0.25);
+  transition: flex-grow var(--dur-4) var(--ease-out), opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
+}
+.meta-share-seg:first-child { clip-path: polygon(0 0, 100% 0, 100% 100%, 8px 100%, 0 calc(100% - 8px)); }
+.meta-share-seg:last-child { clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%); }
+.meta-share-seg img { width: 20px; height: 20px; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.55)); }
+.meta-share-bar.has-hot .meta-share-seg:not(.is-hot) { opacity: 0.35; }
+.meta-share-seg.is-hot { transform: translateY(-2px); }
+
+.meta-share-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px;
+}
+.meta-share-key {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 5px 10px 5px 8px;
+  font-size: var(--text-sm);
+  text-transform: capitalize;
+  color: var(--color-text);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--type) 24%, var(--surface-1)), var(--surface-1));
+  box-shadow: inset 3px 0 0 var(--type), inset 0 0 0 1px color-mix(in srgb, var(--type) 40%, var(--rule-hairline));
+  transition: box-shadow var(--dur-2) var(--ease-out);
+}
+.meta-share-key.is-hot { box-shadow: inset 3px 0 0 var(--type), inset 0 0 0 1px color-mix(in srgb, var(--type) 55%, var(--color-text)); }
+.meta-share-key img { flex: none; width: 18px; height: 18px; }
+.meta-share-key b { margin-left: auto; font-weight: 700; }
+
+/* Two rows of controls: labels move beside their switches, so the pinned deck stays shallow. */
+@media (max-width: 1360px) {
+  .meta-control { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); }
+  .meta-control .hud-label::after { content: none; }
+}
+/* Seven roles in four columns: Overall, the composite of the rest, takes two, and the grid closes with no hole. */
+@media (max-width: 860px) {
+  .meta-controls { position: relative; top: auto; }
+  .meta-control { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .meta-control.is-role { flex-basis: 100%; }
+  .meta-control .seg-btn { min-height: 44px; }
+  .meta-roles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .meta-roles .seg-btn:nth-of-type(1) { grid-column: span 2; }
+  .meta-roles .seg-marker { top: var(--mk-y); bottom: auto; height: var(--mk-h); }
+}
+@media (max-width: 640px) {
+  .meta-plate { padding: var(--space-3); }
+  .meta-control { flex-basis: 100%; }
+  .meta-control .seg-btn { padding: 0 4px; gap: 5px; font-size: var(--text-xs); letter-spacing: 0; }
+  .meta-roles .seg-btn { flex-direction: column; gap: 4px; min-height: 52px; }
+  .meta-roles .seg-btn:nth-of-type(1) { flex-direction: row; gap: 8px; }
+  /* Icon and figure only: fifteen names would push the cards off the first screen. Still read out. */
+  .meta-share-legend { grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); }
+  .meta-share-key { padding: 4px 6px 4px 7px; gap: 4px; }
+  .meta-share-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (max-width: 359px) {
+  .meta-roles .seg-btn { font-size: var(--text-2xs); padding: 0; letter-spacing: -0.06em; }
+}
+/* Forced colours drop every fill, which is all that marked the choice. */
+@media (forced-colors: active) {
+  .meta-control .seg-btn.is-active { background: Highlight !important; color: HighlightText; forced-color-adjust: none; }
+  .meta-share-seg { forced-color-adjust: none; }
+}
 .meta-blurb { max-width: 80ch; font-size: var(--text-md); }
 
 .meta-podium, .meta-grid { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -395,9 +541,6 @@
 @media (max-width: 760px) {
   .meta-podium { grid-template-columns: 1fr; }
   .meta-podium > li:nth-child(n) { order: 0; padding-top: 0; }
-  .meta-share { grid-template-columns: 1fr; }
-  .meta-share-legend { grid-column: 1; }
-  .meta-sim { margin-left: 0; }
 }
 @keyframes meta-rise {
   from { opacity: 0; transform: translateY(12px); }
@@ -812,6 +955,4 @@
   .lg-panel-cap, .lg-panel-mon.is-p2, .lg-panel-mon.is-p3 { display: none; }
   .lg-panel-name { font-size: var(--text-sm); }
   .lg-panel-mon { margin-left: 0; }
-  .meta-controls { position: static; }
-  .meta-roles { max-width: calc(100vw - 2 * var(--space-8)); overflow-x: auto; }
 }

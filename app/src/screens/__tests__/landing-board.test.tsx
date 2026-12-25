@@ -53,6 +53,17 @@ describe('the live board', () => {
     expect(first).toBe(metaRows('great', 'closers')[0].ref);
   });
 
+  it('names every type in the makeup bar, and speaks the shield options in full', async () => {
+    const { container } = renderApp(<LandingScreen />);
+    const b = await board(container);
+    // The bar is hidden from assistive tech, so a segment missing from the list would be missing outright.
+    expect(b.querySelectorAll('.meta-share-key')).toHaveLength(b.querySelectorAll('.meta-share-seg').length);
+    const shields = b.querySelector('[role="group"][aria-label="Shields"]')!;
+    expect([...shields.querySelectorAll('.seg-btn')].map((x) => x.getAttribute('aria-label'))).toEqual([
+      'All: averaged over 0, 1 and 2 shields', '0 shields each', '1 shield each', '2 shields each',
+    ]);
+  });
+
   it('opens a dossier with the full key-wins and key-losses grids, and walks the field from it', async () => {
     const { container } = renderApp(<LandingScreen />);
     const b = await board(container);

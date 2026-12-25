@@ -2,10 +2,11 @@ import { useCallback, useMemo, useState } from 'react';
 import { useAppState } from '../state/AppState';
 import { LEAGUE_BY_ID, parseRef, ratedFastIdx, speciesOf } from '../lib/data';
 import { defaultSpreadFor } from '../lib/engine';
-import { CATEGORIES, CATEGORY_MARK, type CategoryId } from '../lib/scenarios';
-import { eliteRoles, metaField, metaRows, pairRatings, hasPair, ratingAt, typeShare, shieldLabel, SHIELD_VIEWS, type ShieldView } from '../lib/meta';
+import { CATEGORIES, type CategoryId } from '../lib/scenarios';
+import { eliteRoles, metaField, metaRows, pairRatings, hasPair, ratingAt, typeShare, SHIELD_VIEWS, type ShieldView } from '../lib/meta';
 import { ENGINE_REV } from '../lib/rankings';
 import { typeIconUrl } from '../lib/pokemonTypes';
+import { CardsIcon, GridIcon, RoleIcon, ShieldIcon, WebIcon } from '../components/Icons';
 import { SegButton, SegGroup } from '../components/Seg';
 import { MetaCard } from '../components/meta/MetaCard';
 import { MetaDossier } from '../components/meta/MetaDossier';
@@ -14,10 +15,10 @@ import { MetaWeb } from '../components/meta/MetaWeb';
 import { useMetaMatrix } from '../components/meta/useMetaMatrix';
 
 type View = 'cards' | 'matrix' | 'web';
-const VIEWS: { id: View; label: string; glyph: string; blurb: string }[] = [
-  { id: 'cards', label: 'Cards', glyph: '▦', blurb: 'The ranking as a deck of cards, best first' },
-  { id: 'matrix', label: 'Matrix', glyph: '▩', blurb: 'The head of the meta fought against itself' },
-  { id: 'web', label: 'Counter web', glyph: '✳', blurb: 'Who answers whom: each Pokémon joined to its hardest counter' },
+const VIEWS: { id: View; label: string; Icon: typeof GridIcon; blurb: string }[] = [
+  { id: 'cards', label: 'Cards', Icon: CardsIcon, blurb: 'The ranking as a deck of cards, best first' },
+  { id: 'matrix', label: 'Matrix', Icon: GridIcon, blurb: 'The head of the meta fought against itself' },
+  { id: 'web', label: 'Counter web', Icon: WebIcon, blurb: 'Who answers whom: each Pokémon joined to its hardest counter' },
 ];
 
 /** Cards dealt at first, and per "show more". */
@@ -39,6 +40,8 @@ export default function MetaBoard() {
   const [view, setView] = useState<View>('cards');
   const [shields, setShields] = useState<ShieldView>('avg');
   const [count, setCount] = useState(DEAL);
+  /** The type under the pointer, lit in the makeup bar and its legend together. */
+  const [hot, setHot] = useState<string | null>(null);
   // Held with its league, so switching league closes a dossier rather than re-reading it in a league it is not in.
   const [opened, setOpened] = useState<{ league: string; ref: string } | null>(null);
   const open = opened?.league === league ? opened.ref : null;
@@ -103,66 +106,95 @@ export default function MetaBoard() {
 
   return (
     <section className="meta-board" aria-label={`${lg.name} live rankings`}>
-      <div className="meta-controls">
-        <div className="meta-control">
-          <span className="hud-label">Role</span>
-          <SegGroup className="meta-roles">
+      <div className="meta-controls meta-plate">
+        <div className="meta-control is-role">
+          <span className="hud-label" aria-hidden="true">Role</span>
+          <SegGroup className="seg-lit meta-roles" label="Role">
             {CATEGORIES.map((c) => (
               <SegButton key={c.id} active={cat === c.id} onClick={() => { setCat(c.id); setCount(DEAL); }} title={c.blurb}>
-                <span className="cat-mark" aria-hidden="true">{CATEGORY_MARK[c.id]}</span>
+                <RoleIcon id={c.id} />
                 {c.label}
               </SegButton>
             ))}
           </SegGroup>
         </div>
         <div className="meta-control">
-          <span className="hud-label">View</span>
-          <SegGroup>
+          <span className="hud-label" aria-hidden="true">View</span>
+          <SegGroup className="seg-lit" label="View">
             {VIEWS.map((v) => (
               <SegButton key={v.id} active={view === v.id} onClick={() => setView(v.id)} title={v.blurb}>
-                <span aria-hidden="true">{v.glyph}</span> {v.label}
+                <v.Icon />
+                {v.label}
               </SegButton>
             ))}
           </SegGroup>
         </div>
         <div className="meta-control">
-          <span className="hud-label">Shields</span>
-          <SegGroup>
-            {SHIELD_VIEWS.map((v) => (
-              <SegButton key={String(v)} active={shields === v} onClick={() => setShields(v)} title={v === 'avg' ? 'Averaged over 0, 1 and 2 shields' : `${v} shield${v === 1 ? '' : 's'} each`}>
-                {shieldLabel(v)}
-              </SegButton>
-            ))}
+          <span className="hud-label" aria-hidden="true">Shields</span>
+          <SegGroup className="seg-lit" label="Shields">
+            {SHIELD_VIEWS.map((v) => {
+              const spoken = v === 'avg' ? 'All: averaged over 0, 1 and 2 shields' : `${v} shield${v === 1 ? '' : 's'} each`;
+              return (
+                <SegButton key={String(v)} active={shields === v} onClick={() => setShields(v)} title={spoken} label={spoken}>
+                  {v === 'avg' ? 'All' : (
+                    <>
+                      <span className={`meta-shields is-${v}`} aria-hidden="true"><ShieldIcon />{v === 2 && <ShieldIcon />}</span>
+                      {v}
+                    </>
+                  )}
+                </SegButton>
+              );
+            })}
           </SegGroup>
-        </div>
-        <div className={`meta-sim${sim.ready ? ' is-ready' : ''}`} role="status" aria-live="polite">
-          <span className="meta-sim-dot" aria-hidden="true" />
-          <span className="hud-label">
-            {sim.ready ? `Live · ${field.length * (field.length - 1) / 2} matchups · rev ${ENGINE_REV(league)}` : `Simulating the meta · ${Math.round(sim.progress * 100)}%`}
-          </span>
-          <span className="meta-sim-bar" aria-hidden="true"><span style={{ width: `${sim.progress * 100}%` }} /></span>
         </div>
       </div>
 
       {/* What the head of the format is made of, weighted toward the top. */}
-      <div className="meta-share" aria-label="Type share of the top of the meta">
-        <span className="hud-label">Meta makeup · top {field.length}</span>
-        <div className="meta-share-bar">
+      <div className="meta-share meta-plate">
+        <div className="meta-share-head">
+          <span className="hud-label" id="meta-share-title">Meta makeup · top {field.length}</span>
+          <div className={`meta-sim${sim.ready ? ' is-ready' : ''}`}>
+            <span className="meta-sim-dot" aria-hidden="true" />
+            {/* The percentage sits outside the live region: inside it, every tick was announced. */}
+            <span role="status">
+              {sim.ready ? `Live · ${field.length * (field.length - 1) / 2} matchups · rev ${ENGINE_REV(league)}` : 'Simulating the meta'}
+            </span>
+            {!sim.ready && (
+              <>
+                <span className="numeric" aria-hidden="true">{Math.round(sim.progress * 100)}%</span>
+                <span className="meta-sim-bar" aria-hidden="true"><span style={{ width: `${sim.progress * 100}%` }} /></span>
+              </>
+            )}
+          </div>
+        </div>
+        {/* The bar is the picture; the list under it names every segment, so only the list is read out. */}
+        <div className={`meta-share-bar${hot ? ' has-hot' : ''}`} aria-hidden="true" onPointerLeave={() => setHot(null)}>
           {share.map((s) => (
-            <span key={s.type} className="meta-share-seg" style={{ flexGrow: s.share, background: `var(--type-${s.type})` }} title={`${s.type} ${(s.share * 100).toFixed(1)}%`}>
-              {s.share > 0.045 && <img src={typeIconUrl(s.type)} alt="" aria-hidden="true" />}
+            <span
+              key={s.type}
+              className={`meta-share-seg${hot === s.type ? ' is-hot' : ''}`}
+              style={{ flexGrow: s.share, ['--type' as string]: `var(--type-${s.type})` }}
+              title={`${s.type} ${(s.share * 100).toFixed(1)}%`}
+              onPointerEnter={() => setHot(s.type)}
+            >
+              {s.share > 0.045 && <img src={typeIconUrl(s.type)} alt="" />}
             </span>
           ))}
         </div>
-        <div className="meta-share-legend">
-          {share.slice(0, 6).map((s) => (
-            <span key={s.type} className="meta-share-key">
-              <i style={{ background: `var(--type-${s.type})` }} />
-              {s.type}
+        <ul className="meta-share-legend" aria-labelledby="meta-share-title" onPointerLeave={() => setHot(null)}>
+          {share.map((s) => (
+            <li
+              key={s.type}
+              className={`meta-share-key${hot === s.type ? ' is-hot' : ''}`}
+              style={{ ['--type' as string]: `var(--type-${s.type})` }}
+              onPointerEnter={() => setHot(s.type)}
+            >
+              <img src={typeIconUrl(s.type)} alt="" />
+              <span className="meta-share-name">{s.type}</span>
               <b className="numeric">{(s.share * 100).toFixed(0)}%</b>
-            </span>
+            </li>
           ))}
-        </div>
+        </ul>
       </div>
 
       {view === 'cards' && (

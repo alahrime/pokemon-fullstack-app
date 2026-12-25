@@ -56,6 +56,9 @@
   outline-offset: 2px;
   box-shadow: 0 0 16px -4px var(--color-accent);
 }
+/* These are chamfered with clip-path, which cuts an outer ring away entirely.
+   Drawn inside instead, in the label's own colour so it holds on the lit fill. */
+.btn:is(.seg-btn, .chip-btn):focus-visible { outline-color: currentColor; outline-offset: -4px; }
 
 /* tournament and record rosters: a tile beside the details, with type-lit edges */
 .roster-grid { grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); }

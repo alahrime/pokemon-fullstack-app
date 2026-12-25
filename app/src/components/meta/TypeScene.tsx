@@ -8,6 +8,9 @@ import type { PokemonType } from '../../lib/pokemonTypes';
  * Every type is two drawings on a 400 × 300 stage. `ground` is the landscape,
  * weighted to the edges and the foot so the sprite keeps the middle. `mote` is
  * one small thing adrift in the air, drawn around 0,0 at about 24px across.
+ * Over the ground goes `DETAIL`, the third pass: hairlines, specks and hatching
+ * that give each surface its own texture up close. Each is one or two long
+ * paths rather than hundreds of elements, so fifty cards stay cheap.
  * A dual type shows both: the first type's ground fades out to the right as
  * the second's fades in, and motes of each share the sky.
  *
@@ -42,10 +45,12 @@ const cloud = (x: number, y: number, s: number) =>
 
 const LEAF = 'M0 0C14-30 48-40 78-26C64 4 30 18 0 0Z';
 const LEAF_VEIN = 'M4-1C26-8 48-16 70-23M24-8 30-22M40-13 48-27M28-9 42 0M44-14 58-8';
+const LEAF_FINE = 'M16-5 20-15M32-10 39-25M49-16 57-28M57-19 64-27M18-5 29 1M36-12 50-4M52-17 63-13M27-15 24-19M44-20 41-26M35-5 38-1';
 const Leaf = ({ x, y, s = 1, r = 0, c = 'ts-m' }: { x: number; y: number; s?: number; r?: number; c?: string }) => (
   <g transform={`translate(${x} ${y}) rotate(${r}) scale(${s})`}>
     <path className={c} d={LEAF} />
     <path className="ts-line-d" d={LEAF_VEIN} />
+    <path className="ts-line-d" d={LEAF_FINE} style={{ strokeWidth: 0.7 }} opacity="0.7" />
   </g>
 );
 const BOLT = 'M10-34-14 6H0L-10 36 18-8H4L16-34Z';
@@ -72,6 +77,48 @@ const Boulder = ({ x, w, h }: { x: number; w: number; h: number }) => (
 );
 const HEART = 'M0 9C-16-3-10-13-4-12Q-1-11 0-7Q1-11 4-12C10-13 16-3 0 9Z';
 const SPARK = 'M0-13Q1.5-1.5 13 0Q1.5 1.5 0 13Q-1.5 1.5-13 0Q-1.5-1.5 0-13Z';
+
+/** The same scatter every render: a hash of the index, not a random draw. */
+const spray = (n: number, seed: number, draw: (a: number, b: number, c: number, i: number) => string) =>
+  Array.from({ length: n }, (_, i) => {
+    const h = (k: number) => { const v = Math.sin((i + 1) * k + seed) * 43758.5453; return v - Math.floor(v); };
+    return draw(h(12.9898), h(78.233), h(37.719), i);
+  }).join('');
+const dot = (x: number, y: number, rad: number) => `M${r1(x - rad)} ${r1(y)}a${r1(rad)} ${r1(rad)} 0 1 0 ${r1(rad * 2)} 0a${r1(rad)} ${r1(rad)} 0 1 0 ${r1(-rad * 2)} 0`;
+/** Specks over a band of the stage, thinned out where the sprite stands. */
+const specks = (n: number, seed: number, y0: number, y1: number, size = 1.6) =>
+  spray(n, seed, (a, b, c) => {
+    const x = a * 400;
+    const y = y0 + b * (y1 - y0);
+    return Math.hypot((x - 200) / 84, (y - 165) / 84) < 1 ? '' : dot(x, y, 0.7 + c * size);
+  });
+/** Short strokes over a band: blades, hatching, ripples, depending on the slope and bow. */
+const strokes = (n: number, seed: number, y0: number, y1: number, dx: number, dy: number, bow = 0) =>
+  spray(n, seed, (a, b, c) => `M${r1(a * 400)} ${r1(y0 + b * (y1 - y0))}q${r1(dx / 2 + bow)} ${r1(dy / 2 - Math.abs(bow))} ${r1(dx * (0.6 + c * 0.8))} ${r1(dy * (0.6 + c * 0.8))}`);
+/** Rays between two radii about a point. */
+const rays = (cx: number, cy: number, n: number, from: number, to: number, seed = 1) =>
+  spray(n, seed, (_a, b, c, i) => {
+    const t = (i / n) * Math.PI * 2;
+    const f = from + b * 18;
+    const e = to - c * 34;
+    return `M${r1(cx + Math.cos(t) * f)} ${r1(cy + Math.sin(t) * f)}L${r1(cx + Math.cos(t) * e)} ${r1(cy + Math.sin(t) * e)}`;
+  });
+/** A thin forked filament of lightning. */
+const filament = (x: number, y: number, seed: number, down = 1) => {
+  let px = x;
+  let py = y;
+  return `M${x} ${y}${spray(7, seed, (a, b, c, i) => {
+    px += (a - 0.5) * 34;
+    py += down * (10 + b * 14);
+    const fork = i % 2 ? `l${r1((c - 0.5) * 34)} ${r1(down * 12)}M${r1(px)} ${r1(py)}` : '';
+    return `L${r1(px)} ${r1(py)}${fork}`;
+  })}`;
+};
+
+const Fine = ({ d, dark, w = 1.3, o = 0.7, dash }: { d: string; dark?: boolean; w?: number; o?: number; dash?: string }) => (
+  <path className={`ts-fine${dark ? ' is-dark' : ''}`} d={d} strokeWidth={w} opacity={o} strokeDasharray={dash} />
+);
+const Specks = ({ d, o = 0.75, fill }: { d: string; o?: number; fill?: string }) => <path className="ts-specks" d={d} opacity={o} style={fill ? { fill } : undefined} />;
 
 type Scene = { ground: ReactNode; mote: ReactNode };
 
@@ -362,6 +409,173 @@ const SCENES: Record<PokemonType, Scene> = {
   },
 };
 
+/** Third pass, drawn over the ground in the same colours. */
+const DETAIL: Record<PokemonType, ReactNode> = {
+  fire: (
+    <>
+      {/* Heat haze above, and a vein up the heart of each tongue. */}
+      <Fine o={0.3} d={[30, 74, 118, 282, 326, 370].map((x) => `M${x} 128q9-12 0-24t0-24t0-24t0-24`).join('')} />
+      <Fine o={0.75} d={[[20, 110], [66, 74], [130, 48], [250, 46], [312, 70], [384, 118]].map(([x, h]) => `M${x} 296q-9 ${-h * 0.4} 3 ${-h * 0.8}M${x + 9} 296q-2 ${-h * 0.3} 4 ${-h * 0.5}M${x - 9} 296q-6 ${-h * 0.25} -1 ${-h * 0.42}`).join('')} />
+      <Fine dark o={0.35} d={[[8, 214], [66, 146], [334, 156], [390, 222]].map(([x, h]) => `M${x - 14} ${300 - h * 0.45}q2 ${-h * 0.2} 14 ${-h * 0.36}M${x + 16} ${300 - h * 0.4}q4 ${-h * 0.14} -4 ${-h * 0.26}`).join('')} />
+      <Specks fill="#ffd95a" d={specks(46, 3, 20, 240, 1.7)} />
+    </>
+  ),
+  water: (
+    <>
+      <Fine o={0.55} d={strokes(26, 5, 226, 292, 22, 0, 0).replace(/q[^M]+/g, 'q5-4 10 0t10 0')} />
+      <Fine o={0.35} d={`${wave(190, 26, 190, 26)}${wave(204, 20, 190, 34)}${wave(238, 22, 160, -22)}`} />
+      <Fine o={0.4} d="M20 0Q42 60 10 128M58 0Q76 44 56 96M350 0Q328 52 356 118M386 0Q370 40 388 84" dash="14 7" />
+      <Specks d={specks(48, 8, 40, 200, 1.5)} />
+    </>
+  ),
+  grass: (
+    <>
+      <Fine o={0.6} d={strokes(54, 2, 268, 300, 5, -24, 2)} />
+      <Fine dark o={0.5} d={strokes(30, 9, 246, 292, -5, -18, 2)} />
+      <Fine o={0.55} d="M0 96Q40 92 46 66T72 52Q84 54 78 64T66 62M400 88Q362 86 356 60T328 48Q316 50 322 60T334 58M14 210Q48 204 62 180M386 202Q352 198 338 172" />
+      <Fine o={0.35} d="M0 236Q60 216 120 222M280 222Q340 212 400 232M0 250Q60 230 130 236M270 236Q340 226 400 246" />
+      <Specks d={specks(40, 4, 20, 290, 1.5)} />
+    </>
+  ),
+  electric: (
+    <>
+      <Fine w={1.5} o={0.85} d={`${filament(18, 60, 2)}${filament(96, 58, 7)}${filament(300, 56, 4)}${filament(392, 60, 9)}`} />
+      <Fine o={0.4} d="M10 40q12-14 28-6q10-16 30-4M150 30q14-14 30-4q14-12 30 0M300 40q12-14 28-6q12-14 30-2" />
+      <Fine o={0.5} d={spray(26, 6, (a, b, c) => { const x = a < 0.5 ? a * 230 : 170 + a * 230; const y = 110 + b * 180; const k = 3 + c * 3; return `M${r1(x - k)} ${r1(y)}h${r1(k * 2)}M${r1(x)} ${r1(y - k)}v${r1(k * 2)}`; })} />
+      <Specks fill="#fff6c2" d={specks(38, 11, 70, 290, 1.6)} />
+    </>
+  ),
+  psychic: (
+    <>
+      {[58, 91, 126, 164, 205].map((rad, i) => <Fine key={rad} o={0.6} dash={i % 2 ? '2 7' : '16 6'} d={ring(200, 160, 72, (_, a) => rad + Math.sin(a * (5 + i) + i) * (4 + i * 1.4), 0.8)} />)}
+      <Fine o={0.4} d={rays(200, 160, 40, 176, 262, 3)} />
+      <Fine o={0.5} d="M34 214a10 10 0 1 1 10 10a16 16 0 1 1 -16 -16M356 220a10 10 0 1 0 -10 10a16 16 0 1 0 16-16" />
+      <Specks d={specks(44, 6, 10, 290, 1.6)} />
+    </>
+  ),
+  ice: (
+    <>
+      {/* Facet lines down the crystals, frost ferns creeping in from the corners. */}
+      <Fine o={0.75} d="M8 286 2 150M30 288 26 124M12 230 26 214M64 292 74 196M80 292 92 190M66 240 84 226M320 292 312 180M338 292 326 176M316 236 336 222M372 288 386 120M394 288 398 130M376 220 394 204" />
+      <Fine o={0.5} d={[[0, 0, 1], [400, 0, -1]].map(([x, y, k]) => [0, 1, 2, 3, 4, 5].map((i) => `M${x + k * i * 13} ${y + i * 9}l${k * 4} 17M${x + k * i * 13} ${y + i * 9}l${k * 20} ${-2}`).join('') + `M${x} ${y}l${k * 84} 58`).join('')} />
+      <Fine dark o={0.25} d={strokes(20, 7, 280, 298, 22, -2, 0)} />
+      <Specks d={specks(70, 5, 10, 292, 1.8)} o={0.85} />
+    </>
+  ),
+  fighting: (
+    <>
+      <Fine o={0.5} d={rays(200, 155, 64, 186, 300, 5)} />
+      <Fine dark o={0.4} d={rays(200, 155, 42, 112, 176, 8)} />
+      {/* Halftone, fading in from the corners the way a comic panel shades. */}
+      <path className="ts-ink" opacity="0.4" d={[[0, 0, 1, 1], [400, 0, -1, 1], [0, 300, 1, -1], [400, 300, -1, -1]].map(([x, y, kx, ky]) => Array.from({ length: 36 }, (_, i) => { const c = i % 6; const q = Math.floor(i / 6); const size = 3.6 - (c + q) * 0.42; return size > 0.4 ? dot(x + kx * (5 + c * 11 + (q % 2) * 5), y + ky * (5 + q * 10), size) : ''; }).join('')).join('')} />
+      <Specks fill="#fff0b8" d={specks(26, 2, 20, 280, 1.6)} />
+    </>
+  ),
+  poison: (
+    <>
+      <Fine o={0.7} d="M54 60V104M78 40V52M122 38V54M24 44V64M322 40V62M352 42V88M388 40V48M200 14V22" />
+      <Fine o={0.5} d="M20 280q14-9 28 0t28 0M150 288q14-8 28 0t28 0M246 284q14-9 28 0t28 0M330 286q12-8 24 0t24 0" />
+      <Fine o={0.4} d="M8 236q-8-14 4-26t0-28M392 226q8-14-4-26t0-28M112 236q-6-10 3-19t0-20" />
+      <Fine o={0.65} w={1.1} d={spray(26, 3, (a, b, c) => { const x = a < 0.5 ? a * 220 : 180 + a * 220; return dot(x, 120 + b * 140, 2 + c * 4); })} />
+      <Specks d={specks(36, 9, 60, 292, 1.5)} />
+    </>
+  ),
+  ground: (
+    <>
+      <Fine dark o={0.55} d="M4 158H104M2 190H112M290 160H396M286 190H398M16 144H92M300 156H380" dash="26 5 9 4" />
+      <Fine o={0.45} d={[222, 232, 243].map((y, i) => `M0 ${y - 2}Q90 ${y - 32 + i * 3} 190 ${y + 8}T400 ${y - 8}`).join('')} dash="44 8" />
+      <Fine dark o={0.4} d={strokes(34, 6, 264, 296, 15, -1, 1)} />
+      <Fine o={0.45} d="M26 128v-13m0 6q-7 0-7-6m7 9q6 0 6-7M352 144v-13m0 6q-7 0-7-6m7 9q6 0 6-7" w={2} />
+      <Specks d={specks(64, 4, 206, 296, 1.7)} o={0.6} />
+    </>
+  ),
+  flying: (
+    <>
+      <Fine o={0.8} d="M6 222q8-14 22-8M34 206q12-14 26-2M346 216q8-14 22-8M374 198q12-12 24 0M44 100q8-10 18-3M326 72q10-12 22-3" />
+      <Fine dark o={0.28} d="M84 292q8-13 22-7q8-12 24-3M208 296q8-12 22-6q8-12 22-3M308 290q8-13 22-7q8-12 24-3" />
+      <Fine o={0.45} d="M0 30H70M90 30H110M300 24H382M150 18H230M0 196H44M356 176H400M330 190H346" />
+      <Fine w={2} o={0.8} d="M128 74q6-7 11 0q5-7 11 0M154 90q5-5 8 0q4-5 8 0M262 62q6-7 11 0q5-7 11 0" />
+      <Specks d={specks(30, 3, 10, 260, 1.3)} />
+    </>
+  ),
+  bug: (
+    <>
+      <Fine o={0.6} d={[[24, 40], [74, 69], [24, 98], [376, 242], [326, 271], [376, 184], [24, 300], [74, 271]].map(([x, y]) => hex(x, y, 23) + hex(x, y, 14)).join('')} />
+      <Fine o={0.55} w={1} d="M400 0 288 12M400 0 312 56M400 0 352 92M318 16Q326 40 300 56M336 14Q342 36 322 48Q334 66 344 78M372 8Q372 24 356 28Q360 42 374 46M384 6Q386 16 374 18" />
+      <Fine o={0.6} dash="1.5 6" w={2} d="M96 118q26-26 44 0t44-8M250 98q22 26 44 4t30 18" />
+      <Fine dark o={0.45} d={strokes(26, 5, 280, 300, 4, -20, 2)} />
+      <Specks d={specks(34, 8, 20, 280, 1.5)} />
+    </>
+  ),
+  rock: (
+    <>
+      <Fine dark o={0.6} d="M20 176 34 206 24 226 40 252M34 206 52 214M352 162 340 196 356 220 344 250M340 196 322 206M120 246 128 268 118 284M276 238 268 262 280 280M196 270 202 286" />
+      <Fine dark o={0.35} d="M70 238l14-10M74 248l16-12M78 258l16-12M404 232l-16-10M400 246l-18-12M398 260l-18-12M160 268l10-8M162 278l12-9M300 262l10-8M304 274l12-9" />
+      <Fine o={0.45} d="M50 96 58 124 48 140M250 130 258 150M352 88 344 112 354 132M306 158 312 176M150 122 146 144" />
+      <Specks d={specks(58, 7, 150, 296, 1.7)} o={0.55} />
+    </>
+  ),
+  ghost: (
+    <>
+      <Fine o={0.6} d="M44 178q8-6 16 0M46 226h12M44 240l6-6 6 6M336 196q8-6 16 0M338 242h12M30 262l4-14 4 14M346 268l4-12 4 12M104 232h14" />
+      <Fine o={0.5} d="M306 58a7 7 0 1 0 1 0M330 78a5 5 0 1 0 1 0M322 50a3 3 0 1 0 1 0" />
+      <Fine o={0.5} d="M8 262q18-16 34 0t30-4q10-8 4-14t-10 2M150 262q18-14 34 0t28-4M326 262q-18-16-34 0t-30-4q-10-8-4-14t10 2" />
+      <Fine o={0.28} d={[18, 40, 360, 384].map((x) => `M${x} 0q8 24 0 48t0 48t0 40`).join('')} dash="9 9" />
+      <Fine dark o={0.6} d={strokes(30, 5, 286, 300, 3, -15, 2)} />
+      <Specks d={specks(46, 2, 8, 230, 1.4)} />
+    </>
+  ),
+  dragon: (
+    <>
+      {/* A ridge up every scale, and coils of loose energy above them. */}
+      <Fine o={0.5} d={[0, 1, 2, 3].map((row) => Array.from({ length: 10 }, (_, i) => { const x = i * 46 - (row % 2) * 23; const y = 312 - (3 - row) * 27 - Math.abs(x - 200) * 0.3; return `M${x} ${r1(y - 28)}V${r1(y - 4)}M${x - 8} ${r1(y - 18)}l3 11M${x + 8} ${r1(y - 18)}l-3 11`; }).join('')).join('')} />
+      <Fine o={0.5} d="M284 4Q328 62 336 128M322 2Q366 62 374 136M360 2Q396 48 400 100M34 10Q60 56 66 114M66 4Q88 50 92 96" />
+      <Fine o={0.45} d="M96 60q18-22 38-6t-4 30q-18 6-16-12M250 40q-18-20-34-4t6 26q16 4 13-11" dash="22 5" />
+      <Specks d={specks(44, 6, 10, 200, 1.6)} />
+    </>
+  ),
+  dark: (
+    <>
+      <Fine o={0.35} d="M338 40a6 6 0 1 0 1 0M330 68a4 4 0 1 0 1 0M346 96a5 5 0 1 0 1 0" />
+      {/* Bare branches on the near ridge, contour hatching on the far one. */}
+      <Fine dark w={2} o={0.95} d="M24 200V160M24 184l-11-13M24 176l11-14M13 171l-6-1M35 162l5-7M380 204V162M380 186l-11-12M380 178l12-15M369 174l-6-2M70 218V188M70 206l-9-9M70 200l8-9M330 218V190M330 207l-8-8M330 201l9-9" />
+      <Fine o={0.28} d="M8 176l8-40M18 200l6-46M84 214l12-24M352 214l-4-46M392 192l-6-46M304 214l-4-24M52 184v-22" />
+      <Fine o={0.3} d="M0 60q50-12 90 2t80-4M230 26q36-10 70 0M0 74q34-8 62 0" />
+      <Specks d={specks(90, 3, 6, 200, 1.3)} o={0.8} />
+    </>
+  ),
+  steel: (
+    <>
+      <Fine o={0.6} d={`${ring(34, 86, 48, () => 46)}${ring(34, 86, 48, () => 53)}${ring(372, 206, 40, () => 37)}${ring(372, 206, 40, () => 43)}${ring(372, 74, 40, () => 38)}${ring(116, 24, 32, () => 24)}`} />
+      <Fine dark o={0.55} d={`${rays(34, 86, 8, 22, 58, 1)}${rays(372, 206, 8, 18, 52, 2)}M16 272h8M58 268v8M100 272h8M292 272h8M338 268v8M376 272h8`} w={1.6} />
+      <Fine o={0.35} d={strokes(44, 8, 250, 298, 34, 0, 0)} />
+      <Fine dark o={0.5} d="M84 244V300M316 244V300M200 268V300M0 288H400" />
+      <Fine o={0.35} d="M170 0V34H210V52M250 0V26H286V60M150 96H132V120" />
+      <Specks d={specks(30, 4, 10, 240, 1.2)} />
+    </>
+  ),
+  fairy: (
+    <>
+      <Fine o={0.85} dash="1.5 8" w={2.4} d="M-24 260A224 224 0 0 1 424 260M46 260A154 154 0 0 1 354 260" />
+      <Fine o={0.5} d="M4 238q12-13 24-1t-6 13t-5-10M376 230q-12-13-24-1t6 13t5-10M150 262q9-10 18-1t-5 9t-3-7" />
+      <Fine o={0.45} d="M0 246Q80 212 170 262M240 252Q320 232 400 236M0 282Q110 252 210 288T400 272" dash="30 6" />
+      {/* Flowers in the grass: five petals and an eye. */}
+      <path fill="#fff" opacity="0.8" d={[[18, 284], [64, 246], [128, 286], [276, 288], [334, 268], [384, 286]].map(([x, y]) => [0, 1, 2, 3, 4].map((i) => dot(x + Math.cos(i * 1.257) * 4, y + Math.sin(i * 1.257) * 4, 2.2)).join('')).join('')} />
+      <Specks d={specks(60, 5, 8, 230, 1.7)} o={0.85} />
+    </>
+  ),
+  normal: (
+    <>
+      <Fine o={0.55} dash="3 8" d={ring(200, 150, 80, () => 108)} />
+      <Fine o={0.35} dash="18 7" d={ring(200, 150, 80, () => 126)} />
+      <Fine o={0.3} d={rays(200, 150, 48, 140, 240, 4)} />
+      <Fine o={0.45} d={strokes(48, 3, 250, 298, 4, -13, 2)} />
+      <Fine dark o={0.4} d="M0 240Q90 202 190 246M0 274Q110 244 220 278T400 264" dash="34 6" />
+      <Specks d={specks(38, 6, 10, 290, 1.5)} />
+    </>
+  ),
+};
+
 /** Where motes hang: x, y, scale, turn. Clear of the middle, where the sprite is. */
 const SPOTS_A = [[96, 62, 1.4, -14], [52, 128, 1, 20], [150, 30, 0.9, 8], [306, 128, 1.1, -8], [246, 34, 1, 24]] as const;
 const SPOTS_B = [[318, 52, 1.5, 12], [362, 116, 1.1, -18], [276, 84, 0.9, 6], [118, 112, 1, -10]] as const;
@@ -378,8 +592,8 @@ export const TypeScene = memo(function TypeScene({ types }: { types: readonly st
   const svg = { viewBox: '0 0 400 300', preserveAspectRatio: 'xMidYMax slice', focusable: false };
   return (
     <span className={`ts${t2 ? ' is-dual' : ''}`} data-scene={types.join('/')} aria-hidden="true">
-      <svg {...svg} className="ts-ground" style={tint(t1)}>{SCENES[t1].ground}</svg>
-      {t2 && <svg {...svg} className="ts-ground is-second" style={tint(t2)}>{SCENES[t2].ground}</svg>}
+      <svg {...svg} className="ts-ground" style={tint(t1)}>{SCENES[t1].ground}{DETAIL[t1]}</svg>
+      {t2 && <svg {...svg} className="ts-ground is-second" style={tint(t2)}>{SCENES[t2].ground}{DETAIL[t2]}</svg>}
       <svg {...svg} className="ts-air">
         {motes(t1, SPOTS_A)}
         {motes(t2 ?? t1, SPOTS_B)}

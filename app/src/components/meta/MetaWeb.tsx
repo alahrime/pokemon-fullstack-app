@@ -1,13 +1,32 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { displayName, speciesOf, spriteFallbackUrl, spriteUrl } from '../../lib/data';
 import { hasPair, pairRatings, ratingAt, type ShieldView } from '../../lib/meta';
 import type { LeagueId } from '../../lib/types';
 import { useShiny } from '../../state/ThemeContext';
 
-const SIZE = 680;
-const C = SIZE / 2;
-const RING = SIZE * 0.4;
-const NODE = 22;
+const RING = 272;
+
+/**
+ * Where `n` nodes go. Up to 32 share one ring; past that they stagger outward
+ * over as many as four, still clockwise in rank order, so sprites stay large
+ * enough to recognise and the middle stays clear for the chords.
+ */
+export function layoutWeb(n: number) {
+  const rings = n > 120 ? 4 : n > 72 ? 3 : n > 32 ? 2 : 1;
+  const node = Math.min(22, (Math.PI * RING) / Math.ceil(n / rings) - 4);
+  // A rank label fits under each node on one or two rings; beyond that the centre names whatever is pointed at.
+  const labels = rings < 3;
+  const gap = node * 2 + (labels ? 14 : 5);
+  // Whole turns of the stagger, or the last node would land against #1 on the same ring.
+  const slots = Math.ceil(n / rings) * rings;
+  const c = RING + (rings - 1) * gap + node + 24;
+  const at = Array.from({ length: n }, (_, i): [number, number] => {
+    const a = -Math.PI / 2 + (i * Math.PI * 2) / slots;
+    const rad = RING + (i % rings) * gap;
+    return [c + Math.cos(a) * rad, c + Math.sin(a) * rad];
+  });
+  return { rings, node, gap, c, at, labels };
+}
 
 interface Edge {
   from: string;
@@ -18,12 +37,12 @@ interface Edge {
 }
 
 /** A sprite inside the SVG, falling back to the dex-numbered image the way `Sprite` does. */
-function NodeImage({ sprite, dex, shiny }: { sprite: string; dex: number; shiny: boolean }) {
+function NodeImage({ sprite, dex, shiny, r }: { sprite: string; dex: number; shiny: boolean; r: number }) {
   const [fallback, setFallback] = useState(false);
   return (
     <image
       href={fallback ? spriteFallbackUrl(dex, shiny) : spriteUrl(sprite, shiny)}
-      x={-NODE} y={-NODE} width={NODE * 2} height={NODE * 2}
+      x={-r} y={-r} width={r * 2} height={r * 2}
       clipPath="url(#mw-clip)"
       onError={() => setFallback(true)}
     />
@@ -54,15 +73,12 @@ export function MetaWeb({
   onOpen: (ref: string) => void;
 }) {
   const shiny = useShiny();
-  const [focus, setFocus] = useState<string | null>(null);
-  const pos = useMemo(() => {
-    const m = new Map<string, [number, number]>();
-    refs.forEach((r, i) => {
-      const a = -Math.PI / 2 + (i * Math.PI * 2) / refs.length;
-      m.set(r, [C + Math.cos(a) * RING, C + Math.sin(a) * RING]);
-    });
-    return m;
-  }, [refs]);
+  const [focused, setFocus] = useState<string | null>(null);
+  // Shrinking the field can drop the one in focus.
+  const focus = focused && refs.includes(focused) ? focused : null;
+  const nodes = useRef<(SVGGElement | null)[]>([]);
+  const { rings, node, gap, c, at: spots, labels } = useMemo(() => layoutWeb(refs.length), [refs.length]);
+  const pos = useMemo(() => new Map(refs.map((r, i) => [r, spots[i]])), [refs, spots]);
 
   const edges = useMemo((): Edge[] => {
     void done;
@@ -101,14 +117,17 @@ export function MetaWeb({
     // Bowed toward the centre so chords between neighbours do not lie on the ring.
     const mx = (x1 + x2) / 2;
     const my = (y1 + y2) / 2;
-    const qx = mx + (C - mx) * 0.55;
-    const qy = my + (C - my) * 0.55;
-    return `M${x1},${y1} Q${qx},${qy} ${x2},${y2}`;
+    const qx = mx + (c - mx) * 0.55;
+    const qy = my + (c - my) * 0.55;
+    // Stops at the rim: run to the centre, the arrowhead was hidden under the sprite.
+    const d = Math.hypot(x2 - qx, y2 - qy) || 1;
+    const back = (node + 5) / d;
+    return `M${x1},${y1} Q${qx},${qy} ${x2 + (qx - x2) * back},${y2 + (qy - y2) * back}`;
   };
 
   return (
     <div className="mw">
-      <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="mw-svg" role="img" aria-label="Counter web of the meta" onPointerLeave={() => setFocus(null)}>
+      <svg viewBox={`0 0 ${c * 2} ${c * 2}`} className="mw-svg" style={{ ['--w' as string]: `${Math.round(c * 2.24)}px` }} role="group" aria-label="Counter web of the meta" onPointerLeave={() => setFocus(null)}>
         <defs>
           {/* One head per kind: context-stroke would inherit the edge colour, but not in every engine. */}
           {(['win', 'loss', 'counter'] as const).map((k) => (
@@ -116,17 +135,17 @@ export function MetaWeb({
               <path d="M0,0 L10,5 L0,10 z" className={`mw-head is-${k}`} />
             </marker>
           ))}
-          <clipPath id="mw-clip"><circle r={NODE} cx={0} cy={0} /></clipPath>
+          <clipPath id="mw-clip"><circle r={node} cx={0} cy={0} /></clipPath>
         </defs>
-        <circle className="mw-ring" cx={C} cy={C} r={RING} />
-        <circle className="mw-ring is-inner" cx={C} cy={C} r={RING * 0.5} />
-        <g className="mw-edges">
+        {Array.from({ length: rings }, (_, i) => <circle key={i} className="mw-ring" cx={c} cy={c} r={RING + i * gap} />)}
+        <circle className="mw-ring is-inner" cx={c} cy={c} r={RING * 0.5} />
+        <g className="mw-edges" style={{ ['--calm' as string]: focus ? 1 : Math.max(0.32, Math.min(1, 32 / refs.length)) }}>
           {edges.map((e) => (
             <path
               key={`${e.from}-${e.to}-${e.kind}`}
               d={path(e)}
               className={`mw-edge is-${e.kind}`}
-              style={{ strokeWidth: 0.6 + (e.margin / 500) * (e.kind === 'counter' ? 3 : 4.5) }}
+              style={{ strokeWidth: 0.6 + (e.margin / 500) * (e.kind === 'counter' ? 3 : 4.5) * (rings > 1 ? 0.6 : 1) }}
               markerEnd={`url(#mw-head-${e.kind})`}
             />
           ))}
@@ -144,19 +163,25 @@ export function MetaWeb({
               onPointerEnter={() => setFocus(r)}
               onFocus={() => setFocus(r)}
               onClick={() => onOpen(r)}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(r); } }}
-              tabIndex={0}
+              onKeyDown={(e) => {
+                // One tab stop for the ring; the arrows walk it in rank order.
+                const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+                if (step) { e.preventDefault(); nodes.current[(i + step + refs.length) % refs.length]?.focus(); }
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(r); }
+              }}
+              ref={(el) => { nodes.current[i] = el; }}
+              tabIndex={r === (focus ?? refs[0]) ? 0 : -1}
               role="button"
               aria-label={`#${i + 1} ${displayName(r)}`}
             >
-              <circle r={NODE + 3} className="mw-node-ring" />
-              <circle r={NODE} className="mw-node-bg" />
-              <NodeImage key={`${sp.sprite}-${shiny}`} sprite={sp.sprite} dex={sp.dex} shiny={shiny} />
-              <text y={NODE + 14} textAnchor="middle" className="mw-label">#{i + 1}</text>
+              <circle r={node + (node > 18 ? 3 : 1.5)} className="mw-node-ring" />
+              <circle r={node} className="mw-node-bg" />
+              <NodeImage key={`${sp.sprite}-${shiny}`} sprite={sp.sprite} dex={sp.dex} shiny={shiny} r={node} />
+              {labels && <text y={node + 14} textAnchor="middle" className="mw-label">#{i + 1}</text>}
             </g>
           );
         })}
-        <g className="mw-center" transform={`translate(${C},${C})`}>
+        <g className="mw-center" transform={`translate(${c},${c})`}>
           {focus ? (
             <>
               <text textAnchor="middle" y={-14} className="mw-center-name">{displayName(focus)}</text>
@@ -164,7 +189,7 @@ export function MetaWeb({
                 <tspan className="is-win">{counts!.wins}W</tspan>
                 <tspan dx="10" className="is-loss">{counts!.losses}L</tspan>
               </text>
-              <text textAnchor="middle" y={32} className="mw-center-hint">tap to open</text>
+              <text textAnchor="middle" y={32} className="mw-center-hint">#{refs.indexOf(focus) + 1} · tap to open</text>
             </>
           ) : (
             <>

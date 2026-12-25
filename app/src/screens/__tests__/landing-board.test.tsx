@@ -4,6 +4,8 @@ import { renderApp } from '../../test/render';
 import { LandingScreen } from '../LandingScreen';
 import { LEAGUES, displayName, speciesOf } from '../../lib/data';
 import { summaryFor } from '../../lib/summary';
+import { fitMatrix } from '../../components/meta/MetaMatrix';
+import { layoutWeb } from '../../components/meta/MetaWeb';
 import { defenceOf } from '../../components/meta/TypeFacts';
 import { keyMatchups, metaField, metaRows, META_N, pairRatings, ratingAt } from '../../lib/meta';
 
@@ -134,13 +136,28 @@ describe('the live board', () => {
     const { container } = renderApp(<LandingScreen />);
     const b = await board(container);
     fireEvent.click([...b.querySelectorAll('.seg-btn')].find((x) => /Matrix/.test(x.textContent ?? ''))!);
-    await waitFor(() => expect(b.querySelector('.mm-cell.is-pending')).toBeNull(), { timeout: 15_000 });
+    await waitFor(() => expect(b.querySelector('.meta-sim.is-ready')).not.toBeNull(), { timeout: 15_000 });
     const field = metaField('great');
     const v = ratingAt(pairRatings('great', field[0], field[1]), 'avg');
-    expect(b.querySelectorAll('.mm-grid .mm-row')[0].querySelectorAll('.mm-cell')[1].textContent).toBe(String(v));
+    // The cells are a canvas, so the readout is where a cell can be read: first press lands on 0,0, the next steps right.
+    const stage = b.querySelector('.mm-stage')!;
+    fireEvent.keyDown(stage, { key: 'ArrowRight' });
+    fireEvent.keyDown(stage, { key: 'ArrowRight' });
+    expect(b.querySelector('.mm-readout .mm-chip')!.textContent).toBe(String(v));
+    expect(b.querySelectorAll('.mm-heads.is-row .mm-head')).toHaveLength(24);
+
     fireEvent.click([...b.querySelectorAll('.seg-btn')].find((x) => /Counter web/.test(x.textContent ?? ''))!);
     expect(b.querySelectorAll('.mw-node')).toHaveLength(24);
     expect(b.querySelectorAll('.mw-edge.is-counter').length).toBeGreaterThan(0);
+
+    // The slider resizes both, by drag or by step, and stops at its ends.
+    const slider = b.querySelector<HTMLInputElement>('.fz-range')!;
+    expect(slider.max).toBe('200');
+    fireEvent.change(slider, { target: { value: '8' } });
+    await waitFor(() => expect(b.querySelectorAll('.mw-node')).toHaveLength(8));
+    fireEvent.click(b.querySelector('[aria-label="Show 10 fewer"]')!);
+    await waitFor(() => expect(b.querySelectorAll('.mw-node')).toHaveLength(5));
+    expect(b.querySelector<HTMLButtonElement>('[aria-label="Show 10 fewer"]')!.disabled).toBe(true);
   }, 20_000);
 });
 
@@ -152,6 +169,23 @@ describe('pair ratings', () => {
     ab.forEach((x, i) => expect(x + ba[i]).toBe(1000));
     expect(pairRatings('great', a, a)).toEqual([500, 500, 500]);
   });
+});
+
+it.each([5, 24, 33, 73, 121, 200])('lays %i nodes out on the web without two touching, inside the frame', (n) => {
+  const { at, node, c } = layoutWeb(n);
+  let near = Infinity;
+  at.forEach(([x, y], i) => {
+    expect(Math.min(x, y, c * 2 - x, c * 2 - y)).toBeGreaterThan(node);
+    for (const [u, v] of at.slice(i + 1)) near = Math.min(near, Math.hypot(x - u, y - v));
+  });
+  expect(node).toBeGreaterThanOrEqual(12);
+  expect(near).toBeGreaterThan(node * 2);
+});
+
+it('fits all 200 across a desktop, and scrolls on touch rather than shrink past a fingertip', () => {
+  for (const w of [1392, 1857]) { const f = fitMatrix(w, 200, false); expect(f.head + f.cell * 200).toBeLessThanOrEqual(w); }
+  expect(fitMatrix(1857, 24, false)).toMatchObject({ cell: 56, tiers: 1 });
+  expect(fitMatrix(340, 200, true).cell).toBe(20);
 });
 
 it('reads a dual typing as one defence', () => {

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useLayoutEffect, useMemo, useState } from 'react';
 import { useAppState } from '../state/AppState';
 import { LEAGUE_BY_ID, parseRef, ratedFastIdx, speciesOf } from '../lib/data';
 import { defaultSpreadFor } from '../lib/engine';
@@ -10,6 +10,7 @@ import { CardsIcon, GridIcon, RoleIcon, WebIcon } from '../components/Icons';
 import { SegButton, SegGroup } from '../components/Seg';
 import { MetaCard } from '../components/meta/MetaCard';
 import { MetaDossier } from '../components/meta/MetaDossier';
+import { FieldSize } from '../components/meta/FieldSize';
 import { MetaMatrix } from '../components/meta/MetaMatrix';
 import { MetaWeb } from '../components/meta/MetaWeb';
 import { ShieldSeg } from '../components/meta/ShieldSeg';
@@ -49,8 +50,9 @@ function useDeckShape() {
   }, [grid]);
   return { ...shape, gridRef: setGrid };
 }
-/** The matrix and the web stay legible at this many. */
+/** How many the matrix and the web open with; the slider takes them from 5 to 200. */
 const GRAPH_N = 24;
+const GRAPH_MAX = 200;
 
 /**
  * The live rankings board — the bulk of the landing page.
@@ -66,6 +68,9 @@ export default function MetaBoard() {
   const [shields, setShields] = useState<ShieldView>('avg');
   /** Deals of whole rows on the table. */
   const [deals, setDeals] = useState(1);
+  const [size, setSize] = useState(GRAPH_N);
+  // The slider tracks the hand; the picture follows when it can.
+  const drawn = useDeferredValue(size);
   const { cols, top, gridRef } = useDeckShape();
   /** The type under the pointer, lit in the makeup bar and its legend together. */
   const [hot, setHot] = useState<string | null>(null);
@@ -83,8 +88,10 @@ export default function MetaBoard() {
   const cards = rows.slice(0, top + dealt);
   const cardRefs = useMemo(() => cards.map((r) => r.ref), [cards]);
   const simRows = useMemo(() => [...new Set([...field, ...cardRefs])], [field, cardRefs]);
-  const sim = useMetaMatrix(league, simRows, field);
-  const graph = field.slice(0, GRAPH_N);
+  const graph = useMemo(() => metaField(league, drawn), [league, drawn]);
+  const cardsUp = view === 'cards';
+  const sim = useMetaMatrix(league, cardsUp ? simRows : graph, cardsUp ? field : graph);
+  const fought = cardsUp ? field.length : graph.length;
   const share = useMemo(() => typeShare(field, (r) => speciesOf(r)?.types ?? []), [field]);
   const category = CATEGORIES.find((c) => c.id === cat)!;
 
@@ -174,7 +181,7 @@ export default function MetaBoard() {
             <span className="meta-sim-dot" aria-hidden="true" />
             {/* The percentage sits outside the live region: inside it, every tick was announced. */}
             <span role="status">
-              {sim.ready ? `Live · ${field.length * (field.length - 1) / 2} matchups · rev ${ENGINE_REV(league)}` : 'Simulating the meta'}
+              {sim.ready ? `Live · ${(fought * (fought - 1) / 2).toLocaleString()} matchups · rev ${ENGINE_REV(league)}` : 'Simulating the meta'}
             </span>
             {!sim.ready && (
               <>
@@ -245,6 +252,7 @@ export default function MetaBoard() {
         </>
       )}
 
+      {!cardsUp && <FieldSize value={size} max={Math.min(GRAPH_MAX, metaRows(league, 'overall').length)} onChange={setSize} />}
       {view === 'matrix' && <MetaMatrix league={league} refs={graph} shields={shields} done={sim.done} onOpen={setOpen} />}
       {view === 'web' && <MetaWeb league={league} refs={graph} shields={shields} done={sim.done} onOpen={setOpen} />}
 

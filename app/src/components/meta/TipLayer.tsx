@@ -21,14 +21,14 @@ import { fmt, verdictOf } from './metaText';
  *   move|<ref>|<moveId>  a move as this Pokémon throws it
  *   role|<id>|<ref>      its place in a role
  *   record|<ref>         its record at each shield count
- *   match|<ref>|<foe>    a matchup at each shield count
+ *   match|<ref>|<foe>    a matchup at each shield count; a fourth part, `named`, titles it with both sides
  *
  * Portalled to <body> because the cards are transformed and clipped. It is an
  * enhancement for a pointer or a keyboard: everything it says is on the page
  * in the dossier, which is what a tap opens.
  */
 function content(key: string, league: LeagueId, field: readonly string[]): ReactNode {
-  const [kind, a, b] = key.split('|');
+  const [kind, a, b, named] = key.split('|');
   if (kind === 'type') {
     const types = b?.split(',') ?? [a];
     const { weak, resist } = defenceOf(types);
@@ -98,7 +98,7 @@ function content(key: string, league: LeagueId, field: readonly string[]): React
     const flips = rs.some((r) => r > 500) && rs.some((r) => r < 500);
     return (
       <>
-        <Head icon={speciesOf(b)?.types[0]} title={`vs ${displayName(b)}`} sub={speciesOf(b)?.types.join(' / ')} />
+        <Head icon={speciesOf(b)?.types[0]} title={`${named ? `${displayName(a)} ` : ''}vs ${displayName(b)}`} sub={named ? undefined : speciesOf(b)?.types.join(' / ')} />
         <ul className="tip-match">
           {SHIELDS.map((n) => (
             <li key={n} className={`is-${toneOf(rs[n])}`}>

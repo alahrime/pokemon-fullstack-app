@@ -4,6 +4,8 @@ import type { LeagueId } from '../../lib/types';
 
 /** Time one slice may hold the main thread before yielding to input and paint. */
 const SLICE_MS = 12;
+/** How often progress is reported. A report redraws the whole matrix, up to 40,000 cells, so not on every slice. */
+const REPORT_MS = 120;
 
 /**
  * Fights every row against every column, a slice at a time, and reports progress.
@@ -35,6 +37,7 @@ export function useMetaMatrix(lg: LeagueId, rows: readonly string[], cols: reado
       return;
     }
     let i = 0;
+    let told = 0;
     const step = () => {
       if (cancelled) return;
       const t0 = performance.now();
@@ -42,7 +45,10 @@ export function useMetaMatrix(lg: LeagueId, rows: readonly string[], cols: reado
         const [r, c] = todo[i++];
         pairRatings(lg, r, c);
       }
-      setState({ key, done: total - (todo.length - i) });
+      if (i === todo.length || t0 - told > REPORT_MS) {
+        told = t0;
+        setState({ key, done: total - (todo.length - i) });
+      }
       if (i < todo.length) setTimeout(step, 0);
     };
     const id = setTimeout(step, 0);

@@ -3,7 +3,7 @@ import { useAppState } from '../state/AppState';
 import { LEAGUE_BY_ID, parseRef, ratedFastIdx, speciesOf } from '../lib/data';
 import { defaultSpreadFor } from '../lib/engine';
 import { CATEGORIES, type CategoryId } from '../lib/scenarios';
-import { metaField, metaRows, pairRatings, hasPair, ratingAt, typeShare, type ShieldView } from '../lib/meta';
+import { META_N, metaField, metaRows, pairRatings, hasPair, ratingAt, typeShare, type ShieldView } from '../lib/meta';
 import { ENGINE_REV } from '../lib/rankings';
 import { typeIconUrl } from '../lib/pokemonTypes';
 import { CardsIcon, GridIcon, RoleIcon, WebIcon } from '../components/Icons';
@@ -13,6 +13,7 @@ import { MetaDossier } from '../components/meta/MetaDossier';
 import { FieldSize } from '../components/meta/FieldSize';
 import { MetaMatrix } from '../components/meta/MetaMatrix';
 import { MetaWeb } from '../components/meta/MetaWeb';
+import { MegaSeg } from '../components/MegaSeg';
 import { ShieldSeg } from '../components/meta/ShieldSeg';
 import { TipLayer } from '../components/meta/TipLayer';
 import { useMetaMatrix } from '../components/meta/useMetaMatrix';
@@ -62,7 +63,7 @@ const GRAPH_MAX = 200;
  */
 export default function MetaBoard() {
   const { state, patch } = useAppState();
-  const league = state.league;
+  const { league, megas } = state;
   const [cat, setCat] = useState<CategoryId>('overall');
   const [view, setView] = useState<View>('cards');
   const [shields, setShields] = useState<ShieldView>('avg');
@@ -79,15 +80,15 @@ export default function MetaBoard() {
   const open = opened?.league === league ? opened.ref : null;
   const setOpen = useCallback((ref: string | null) => setOpened(ref ? { league, ref } : null), [league]);
 
-  const rows = useMemo(() => metaRows(league, cat), [league, cat]);
-  const field = useMemo(() => metaField(league), [league]);
+  const rows = useMemo(() => metaRows(league, cat, megas), [league, cat, megas]);
+  const field = useMemo(() => metaField(league, META_N, megas), [league, megas]);
   const left = rows.length - top;
   const dealt = dealtAfter(deals, cols, left);
   const next = dealtAfter(deals + 1, cols, left) - dealt;
   const cards = useMemo(() => rows.slice(0, top + dealt), [rows, top, dealt]);
   const cardRefs = useMemo(() => cards.map((r) => r.ref), [cards]);
   const simRows = useMemo(() => [...new Set([...field, ...cardRefs])], [field, cardRefs]);
-  const graph = useMemo(() => metaField(league, drawn), [league, drawn]);
+  const graph = useMemo(() => metaField(league, drawn, megas), [league, drawn, megas]);
   const cardsUp = view === 'cards';
   const sim = useMetaMatrix(league, cardsUp ? simRows : graph, cardsUp ? field : graph);
   const fought = cardsUp ? field.length : graph.length;
@@ -175,6 +176,10 @@ export default function MetaBoard() {
           <span className="hud-label" aria-hidden="true">Shields</span>
           <ShieldSeg value={shields} onChange={setShields} />
         </div>
+        <div className="meta-control">
+          <span className="hud-label" aria-hidden="true">Megas</span>
+          <MegaSeg className="seg-lit" />
+        </div>
       </div>
 
       {/* What the head of the format is made of, weighted toward the top. */}
@@ -232,14 +237,14 @@ export default function MetaBoard() {
           <ol className={`meta-podium is-top${top}`} aria-label={`Top ${top}`}>
             {podium.map((r, i) => (
               <li key={r.ref}>
-                <MetaCard hero={i < 3} refId={r.ref} league={league} rank={i + 1} score={r.score} cat={cat} record={records.get(r.ref) ?? null} selected={open === r.ref} onOpen={setOpen} />
+                <MetaCard hero={i < 3} refId={r.ref} league={league} rank={i + 1} score={r.score} cat={cat} megas={megas} record={records.get(r.ref) ?? null} selected={open === r.ref} onOpen={setOpen} />
               </li>
             ))}
           </ol>
           <ol className="meta-grid" start={top + 1} ref={gridRef} key={`${league}-${cat}`}>
             {rest.map((r, i) => (
               <li key={r.ref} style={{ ['--i' as string]: Math.min(i % (cols * Math.ceil(30 / cols)), 20) }}>
-                <MetaCard refId={r.ref} league={league} rank={i + top + 1} score={r.score} cat={cat} record={records.get(r.ref) ?? null} selected={open === r.ref} onOpen={setOpen} />
+                <MetaCard refId={r.ref} league={league} rank={i + top + 1} score={r.score} cat={cat} megas={megas} record={records.get(r.ref) ?? null} selected={open === r.ref} onOpen={setOpen} />
               </li>
             ))}
           </ol>
@@ -256,17 +261,18 @@ export default function MetaBoard() {
         </>
       )}
 
-      {!cardsUp && <FieldSize value={size} max={Math.min(GRAPH_MAX, metaRows(league, 'overall').length)} onChange={setSize} />}
+      {!cardsUp && <FieldSize value={size} max={Math.min(GRAPH_MAX, metaRows(league, 'overall', megas).length)} onChange={setSize} />}
       {view === 'matrix' && <MetaMatrix league={league} refs={graph} shields={shields} done={sim.done} onOpen={setOpen} />}
       {view === 'web' && <MetaWeb league={league} refs={graph} shields={shields} done={sim.done} onOpen={setOpen} />}
 
-      <TipLayer league={league} field={field} />
+      <TipLayer league={league} field={field} megas={megas} />
       {open && (
         <MetaDossier
           refId={open}
           league={league}
           field={field}
           shields={shields}
+          megas={megas}
           onShields={setShields}
           onPick={setOpen}
           onClose={close}

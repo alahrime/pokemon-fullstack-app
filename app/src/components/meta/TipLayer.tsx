@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { displayName, movesFor, parseRef, speciesOf } from '../../lib/data';
-import { buffLabel, chargeMoveStats, fastMoveCounts, fastMoveStats } from '../../lib/engine';
+import { buffLabel, chargeMoveStats, fastMoveCounts, fastMoveStats, isMega } from '../../lib/engine';
 import { keyMatchups, pairRatings, roleProfile, SHIELD_VIEWS } from '../../lib/meta';
 import { SHIELDS, toneOf } from '../../lib/matchupMatrix';
 import { typeIconUrl } from '../../lib/pokemonTypes';
@@ -29,7 +29,7 @@ import { fmt, verdictOf } from './metaText';
  * enhancement for a pointer or a keyboard: everything it says is on the page
  * in the dossier, which is what a tap opens.
  */
-function content(key: string, league: LeagueId, field: readonly string[]): ReactNode {
+function content(key: string, league: LeagueId, field: readonly string[], megas: boolean): ReactNode {
   const [kind, a, b, named] = key.split('|');
   if (kind === 'type') {
     const types = b?.split(',') ?? [a];
@@ -86,12 +86,13 @@ function content(key: string, league: LeagueId, field: readonly string[]): React
         <p className="tip-note">
           {d.min === d.max ? 'The same for every IV spread: it runs to level 50.' : 'Low IVs reach a higher level under the CP cap, so they cost more; 15/15/15 costs least.'}
           {parseRef(a).shadow && ' Shadows cost 20% more.'}
+          {isMega(speciesOf(a)!) && ' Mega Energy is extra.'}
         </p>
       </>
     );
   }
   if (kind === 'role') {
-    const r = roleProfile(league, b)[a as CategoryId];
+    const r = roleProfile(league, b, megas)[a as CategoryId];
     const c = CATEGORY_BY_ID.get(a as CategoryId)!;
     return (
       <>
@@ -148,7 +149,7 @@ function Facts({ rows }: { rows: [string, string][] }) {
   return <dl className="tip-facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="numeric">{v}</dd></div>)}</dl>;
 }
 
-export function TipLayer({ league, field }: { league: LeagueId; field: readonly string[] }) {
+export function TipLayer({ league, field, megas }: { league: LeagueId; field: readonly string[]; megas: boolean }) {
   const [tip, setTip] = useState<{ key: string; el: HTMLElement } | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
@@ -192,7 +193,7 @@ export function TipLayer({ league, field }: { league: LeagueId; field: readonly 
     node.classList.toggle('is-below', !above);
   }, [tip]);
 
-  const body = tip && tip.el.isConnected ? content(tip.key, league, field) : null;
+  const body = tip && tip.el.isConnected ? content(tip.key, league, field, megas) : null;
   if (!tip || !body) return null;
   return createPortal(<div ref={box} key={tip.key} className="tip" role="tooltip">{body}</div>, document.body);
 }

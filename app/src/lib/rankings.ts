@@ -1,5 +1,6 @@
 import rankingsRaw from '../data/rankings.json';
 import matrixRaw from '../data/matrix.json';
+import megasRaw from '../data/megas.json';
 import { CATEGORIES, PVPOKE_SCORE_COLUMNS, type CategoryId } from './scenarios';
 import type { LeagueId } from './types';
 import { leagueArtefact } from './artefact';
@@ -70,6 +71,11 @@ const RANKINGS = leagueArtefact<RawLeague>(
 const MATRIX = leagueArtefact<{ engineRev: number; refs: string[] }>(
   matrixRaw, 'matrix.json', ['engineRev', 'refs'], 'npm run matrix',
 );
+
+/** Megas and Primals, scored by the same method on the same scale (`npm run megas`). Apart, because nothing else reads them. */
+const MEGAS = leagueArtefact<Pick<RawLeague, 'engineRev' | 'entries'>>(megasRaw, 'megas.json', ['engineRev', 'entries'], 'npm run megas');
+export const MEGA_REV = (lg: LeagueId): number => MEGAS[lg].engineRev;
+const entriesOf = (lg: LeagueId, megas: boolean) => (megas ? [...RANKINGS[lg].entries, ...MEGAS[lg].entries] : RANKINGS[lg].entries);
 
 export const TIERS = (lg: LeagueId): string[] => RANKINGS[lg].tiers;
 export const DEFAULT_TIER = (lg: LeagueId): string => RANKINGS[lg].defaultTier;
@@ -151,7 +157,7 @@ function pvpokeRaw(entry: RawEntry, cat: CategoryId): number | null {
 }
 
 /**
- * Sorted rankings are memoised per (league, tier, category).
+ * Sorted rankings are memoised per (league, tier, category, Megas or not).
  *
  * The screen re-derives a view on every control click. The underlying numbers are a
  * build artefact and never change at runtime, so a view computed once is
@@ -164,11 +170,12 @@ export function rankingsFor(
   lg: LeagueId,
   tier: string,
   cat: CategoryId,
+  megas = false,
 ): RankRow[] {
-  const key = `${lg}|${tier}|${cat}`;
+  const key = `${lg}|${tier}|${cat}|${megas}`;
   const hit = viewCache.get(key);
   if (hit) return hit;
-  const out = computeRankings(lg, tier, cat);
+  const out = computeRankings(lg, tier, cat, megas);
   viewCache.set(key, out);
   return out;
 }
@@ -190,7 +197,7 @@ export const OVERALL_SCALE_NOTE = [
  * structure says once. The per-view CSV export is the flat counterpart, and
  * between them a reader gets whichever shape their tool wants.
  */
-export function exportAll(lg: LeagueId) {
+export function exportAll(lg: LeagueId, megas = false) {
   const league = RANKINGS[lg];
   return {
     league: lg,
@@ -199,7 +206,7 @@ export function exportAll(lg: LeagueId) {
     defaultTier: league.defaultTier,
     categories: league.categories,
     scale: OVERALL_SCALE_NOTE,
-    species: league.entries.map((e) => ({
+    species: entriesOf(lg, megas).map((e) => ({
       ref: e.ref,
       name: e.name,
       pvpoke: e.pvpoke,
@@ -221,7 +228,7 @@ export function exportAll(lg: LeagueId) {
   };
 }
 
-function computeRankings(lg: LeagueId, tier: string, cat: CategoryId): RankRow[] {
+function computeRankings(lg: LeagueId, tier: string, cat: CategoryId, megas: boolean): RankRow[] {
   const league = RANKINGS[lg];
   const ci = CAT_INDEX.get(cat)!;
   const scoreOf = (e: RawEntry) => (e.tiers[tier] ?? e.tiers[league.defaultTier]).rec[ci];
@@ -235,7 +242,7 @@ function computeRankings(lg: LeagueId, tier: string, cat: CategoryId): RankRow[]
   const ourOrder = [...rated].sort((a, b) => scoreOf(b) - scoreOf(a));
   const ourRankAmongRated = new Map(ourOrder.map((e, i) => [e.ref, i + 1]));
 
-  const rows = league.entries.map((e): RankRow => {
+  const rows = entriesOf(lg, megas).map((e): RankRow => {
     const t = e.tiers[tier] ?? e.tiers[league.defaultTier];
     const their = theirRank.get(e.ref) ?? null;
     const ours = ourRankAmongRated.get(e.ref);

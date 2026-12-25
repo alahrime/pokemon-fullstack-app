@@ -77,6 +77,7 @@ export function MetaDossier({
   league,
   field,
   shields,
+  megas,
   onShields,
   onPick,
   onClose,
@@ -87,6 +88,7 @@ export function MetaDossier({
   league: LeagueId;
   field: readonly string[];
   shields: ShieldView;
+  megas: boolean;
   onShields: (v: ShieldView) => void;
   onPick: (ref: string) => void;
   onClose: () => void;
@@ -106,7 +108,7 @@ export function MetaDossier({
       label, k, value: mine[k], share: mine[k] / Math.max(...of.map((s) => s[k])), place: 1 + of.filter((s) => s[k] > mine[k]).length, of: of.length,
     }));
   }, [refId, league, field]);
-  const profile = useMemo(() => roleProfile(league, refId), [league, refId]);
+  const profile = useMemo(() => roleProfile(league, refId, megas), [league, refId, megas]);
   const km = useMemo(() => keyMatchups(league, refId, field, shields), [league, refId, field, shields]);
   const moves = useMemo(() => (sp ? movesFor(sp, league, shadow) : null), [sp, league, shadow]);
   const spread = useMemo(() => (sp ? defaultSpreadFor(refId, league, true) : null), [sp, refId, league]);

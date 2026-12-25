@@ -491,7 +491,8 @@
 .meta-share-key b { margin-left: auto; font-weight: 700; }
 
 /* Two rows of controls: labels move beside their switches, so the pinned deck stays shallow. */
-@media (max-width: 1360px) {
+@media (max-width: 1640px) {
+  .meta-control.is-role { flex-basis: 100%; }
   .meta-control { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); }
   .meta-control .hud-label::after { content: none; }
 }
@@ -499,7 +500,6 @@
 @media (max-width: 860px) {
   .meta-controls { position: relative; top: auto; }
   .meta-control { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-  .meta-control.is-role { flex-basis: 100%; }
   .meta-control .seg-btn { min-height: 44px; }
   .meta-roles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .meta-roles .seg-btn:nth-of-type(1) { grid-column: span 2; }

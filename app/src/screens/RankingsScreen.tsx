@@ -1,3 +1,4 @@
+import { MegaSeg } from '../components/MegaSeg';
 import { CupSelect } from '../components/CupSelect';
 import { cupLegal } from '../lib/presetFormats';
 import { useEffect, useMemo, useState } from 'react';
@@ -163,16 +164,16 @@ export function RankingsScreen() {
 
   const cupSet = cupLegal(state.cup);
   const rows = useMemo(() => {
-    const all = rankingsFor(league, tier, cat);
+    const all = rankingsFor(league, tier, cat, state.megas);
     return cupSet ? all.filter((r) => cupSet.has(r.ref)) : all;
-  }, [league, tier, cat, cupSet]);
+  }, [league, tier, cat, state.megas, cupSet]);
   const max = rows[0]?.score ?? 1000;
   const pages = Math.ceil(rows.length / pageSize);
   const slice = rows.slice(page * pageSize, page * pageSize + pageSize);
   const category = CATEGORIES.find((c) => c.id === cat)!;
 
   // The cup is chosen in the header, so a page past the shorter list must not outlive it.
-  useEffect(() => setPage(0), [state.cup, league]);
+  useEffect(() => setPage(0), [state.cup, league, state.megas]);
 
   const reset = (fn: () => void) => {
     fn();
@@ -202,7 +203,10 @@ export function RankingsScreen() {
         <br />
         PvPoke's <em>position</em> is shown alongside. Their published Overall blends in an
         editor-set score (75% of it for most of the Great League head), which no simulation
-        reproduces, so positions differ most there. Engine rev {ENGINE_REV(league)}.
+        reproduces, so positions differ most there.
+        <br />
+        PvPoke ranks no <strong>Megas</strong>. Included, they are scored the same way against the same field,
+        each on its strongest set, so one above 100 beats the best of the rest. Engine rev {ENGINE_REV(league)}.
           </>
         }
         blurb="Every league-legal form, ranked by PvPoke's method on our battles."
@@ -249,6 +253,10 @@ export function RankingsScreen() {
           </SegGroup>
         </div>
         <div>
+          <div className="hud-label">Megas</div>
+          <MegaSeg />
+        </div>
+        <div>
           <div className="hud-label">Export</div>
           <div className="best-teams-export">
             <button
@@ -256,7 +264,7 @@ export function RankingsScreen() {
               title="This view as CSV — one row per species, the columns as shown"
               onClick={() =>
                 downloadCsv(
-                  `paragon-rankings-${league}-${cat}-${stamp()}`,
+                  `paragon-rankings-${league}-${cat}${state.megas ? '-megas' : ''}-${stamp()}`,
                   rows.map((r) => ({
                     rank: r.rank,
                     ref: r.ref,
@@ -278,7 +286,7 @@ export function RankingsScreen() {
             <button
               className="btn btn-sm"
               title="Every category for this league, plus each species' swept loadouts"
-              onClick={() => downloadJson(`paragon-rankings-full-${league}-${stamp()}`, exportAll(league))}
+              onClick={() => downloadJson(`paragon-rankings-full-${league}${state.megas ? '-megas' : ''}-${stamp()}`, exportAll(league, state.megas))}
             >
               All categories
             </button>
@@ -328,7 +336,7 @@ export function RankingsScreen() {
           {/* Keyed on everything that changes the contents, so React remounts
               these rows and the arrival replays: a new page, a new category or
               a new pool is dealt, not swapped. */}
-          <tbody className="stagger-drop-rows" key={`${cat}-${page}-${pageSize}`}>
+          <tbody className="stagger-drop-rows" key={`${cat}-${page}-${pageSize}-${state.megas}`}>
             {slice.map((r, n) => (
               <Row
                 key={r.ref}

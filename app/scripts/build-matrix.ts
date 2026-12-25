@@ -36,8 +36,10 @@ import {
   displayName,
   movesFor,
   LEAGUES,
+  SPECIES,
 } from '../src/lib/data';
-import { battle, bestSpreadFor, getEntry, mkBattleMon } from '../src/lib/engine';
+import { CPM } from '../src/lib/cpm';
+import { battle, bestSpreadFor, buildTable, defaultFromTable, getEntry, isMega, ivKey, mkBattleMon } from '../src/lib/engine';
 import {
   SCENARIOS,
   CATEGORIES,
@@ -343,11 +345,37 @@ interface PvVariant {
 interface PvPool { variants: PvVariant[]; field: { ref: string; mon: BattleMon; weight: number }[] }
 
 /**
+ * The Megas and Primals a league could see: under the cap at the lowest level
+ * one can be had, which is PvPoke's floor where it gives one, 15 for any other
+ * legendary or mythical (research; raids are 20), and 1 for the rest. Master
+ * takes the same 3000 CP floor as everything else in it.
+ */
+function megaRefsFor(lg: LeagueId): string[] {
+  const floors = new Map((JSON.parse(readFileSync(join(SRC, 'pokemon.json'), 'utf8')) as { speciesId: string; levelFloor?: number }[])
+    .map((p) => [p.speciesId, p.levelFloor]));
+  const { cap, uncapped } = LEAGUES.find((l) => l.id === lg)!;
+  return SPECIES.filter((s) => {
+    if (!isMega(s)) return false;
+    if (uncapped) return s.maxCP >= 3000;
+    const floor = floors.get(s.id) ?? (s.tags.some((t) => t === 'legendary' || t === 'mythical') ? 15 : 1);
+    const cpm = CPM[(floor - 1) * 2];
+    return Math.max(10, Math.floor((s.atk * Math.sqrt(s.def * s.hp) * cpm * cpm) / 10)) <= cap;
+  }).map((s) => s.id);
+}
+
+/** PvPoke publishes no usage for a Mega, so nothing says which sets are plausible: all of them are played. */
+function everyLoadout(sp: Species): Loadout[] {
+  const cs = sp.chargeMoves;
+  const pairs = cs.length > 1 ? cs.flatMap((a, i) => cs.slice(i + 1).map((b) => [a, b])) : [cs];
+  return sp.fastMoves.flatMap((fast) => pairs.map((charges) => ({ fast, charges, recommended: false })));
+}
+
+/**
  * Every loadout of every ranked species, at PvPoke's default IVs, and
  * PvPoke's field: its published list with its published movesets. Rebuilt
  * identically in every worker, like buildPool.
  */
-function buildPvPool(lg: LeagueId): PvPool {
+function buildPvPool(lg: LeagueId, megas = false): PvPool {
   const cp = PV_CP[lg];
   const pv = loadPvPokeNode();
   const { list, weightOf } = pvField(cp);
@@ -357,7 +385,8 @@ function buildPvPool(lg: LeagueId): PvPool {
     let e = entryOf.get(ref);
     if (!e) {
       const st = pvStatics(pv, ref, cp, fast.id, charges.map((c) => c.id));
-      e = getEntry(ref, st.iv, lg, st.lvl > 50).entry;
+      // On a Mega the flag is its Mega Level, and unset is the level PvPoke starts it at.
+      e = getEntry(ref, st.iv, lg, st.lvl > 50 && !isMega(speciesOf(ref)!)).entry;
       entryOf.set(ref, e);
     }
     return mkBattleMon(e, fast, charges, speciesOf(ref)!.types);
@@ -372,10 +401,10 @@ function buildPvPool(lg: LeagueId): PvPool {
     field.push({ ref: r.speciesId, mon: monAt(r.speciesId, fast, charges as ChargeMove[]), weight: weightOf(r.speciesId) });
   }
   const variants: PvVariant[] = [];
-  const refs = opponentCandidatesFor(lg);
+  const refs = megas ? megaRefsFor(lg) : opponentCandidatesFor(lg);
   for (const ref of refs) {
     const sp = speciesOf(ref)!;
-    loadoutsFor(sp, lg, usage, ref.endsWith('_shadow')).forEach((l, set) =>
+    (megas ? everyLoadout(sp) : loadoutsFor(sp, lg, usage, ref.endsWith('_shadow'))).forEach((l, set) =>
       variants.push({
         ref, set, recommended: l.recommended, ranked: true,
         mon: monAt(ref, l.fast, l.charges),
@@ -407,11 +436,11 @@ function pvSweep(pool: PvPool, out: Uint16Array, from: number, to: number) {
 
 // ── Worker plumbing ─────────────────────────────────────────────────────────
 
-interface Job { kind: 'matrix' | 'pv'; league: LeagueId; from: number; to: number; buffer: SharedArrayBuffer }
+interface Job { kind: 'matrix' | 'pv' | 'mega'; league: LeagueId; from: number; to: number; buffer: SharedArrayBuffer }
 
 if (!isMainThread) {
   const { kind, league, from, to, buffer } = workerData as Job;
-  if (kind === 'pv') pvSweep(buildPvPool(league), new Uint16Array(buffer), from, to);
+  if (kind !== 'matrix') pvSweep(buildPvPool(league, kind === 'mega'), new Uint16Array(buffer), from, to);
   else {
     const { variants, foes } = buildPool(league);
     sweep(variants, foes, new Uint8Array(buffer), from, to);
@@ -452,6 +481,86 @@ function loadReference(lg: LeagueId) {
 
 // ── Main ────────────────────────────────────────────────────────────────────
 
+/** Every variant of a league's pool scored in every category. */
+async function scorePool(lg: LeagueId, megas = false) {
+  // The rankings: PvPoke's method, every loadout against PvPoke's field.
+  const pool = buildPvPool(lg, megas);
+  const nV = pool.variants.length, nJ = pool.field.length, nS = PV_SCENARIOS.length;
+  const aBuf = new SharedArrayBuffer(nV * nJ * nS * 2);
+  await parallel(megas ? 'mega' : 'pv', lg, nV, aBuf, (f, t) => pvSweep(pool, new Uint16Array(aBuf), f, t));
+  const adj = new Uint16Array(aBuf);
+  const fieldIdx = new Map(pool.field.map((f, j) => [f.ref, j]));
+  const recOf = new Map<string, number>();
+  pool.variants.forEach((v, i) => { if (v.recommended && !recOf.has(v.ref)) recOf.set(v.ref, i); });
+  const pv = loadPvPokeNode();
+  const statics = pool.variants.map((v) => pvStatics(pv, v.ref, PV_CP[lg], v.moves[0], v.moves[1]));
+  const cat = pool.variants.map(() => new Array<number>(nS));
+  const row = new Float64Array(nJ);
+  for (let s = 0; s < nS; s++) {
+    const mean = (i: number) => { let t = 0; for (let k = 0; k < nJ; k++) t += adj[(i * nJ + k) * nS + s]; return Math.floor(t / nJ); };
+    const base = pool.field.map((f) => mean(recOf.get(f.ref)!));
+    const best = Math.max(...base);
+    const w = base.map((b, j) => opponentWeight(b, best, pool.field[j].weight));
+    const raw = pool.variants.map((v, i) => {
+      for (let k = 0; k < nJ; k++) row[k] = adj[(i * nJ + k) * nS + s];
+      const self = fieldIdx.get(v.ref);
+      const wv = self === undefined ? w : w.map((x, k) => (k === self ? 0 : x));
+      const sc = categoryScore(row, wv, PV_SCENARIOS[s].slug === 'switches');
+      return PV_SCENARIOS[s].slug === 'chargers' ? sc * statics[i].chargerMult : sc;
+    });
+    // Normalised against the field's own sets, as PvPoke normalises its list.
+    const top = Math.max(...pool.field.map((f) => raw[recOf.get(f.ref)!]));
+    raw.forEach((x, i) => { cat[i][s] = normalise(x, top); });
+  }
+  const overall = pool.variants.map((_, i) => overallScore(cat[i], statics[i].consistency));
+  // Score arrays follow CATEGORIES: overall, the five roles, consistency.
+  const scoresOf = (i: number) => [overall[i], ...cat[i], statics[i].consistency];
+  return { pool, recOf, overall, scoresOf };
+}
+
+/**
+ * Megas, scored exactly as everything else is, into files of their own: PvPoke
+ * publishes no ranking for them, so they are no one's opponent and joining the
+ * main artefact would move every team and matrix built on it. A Mega's rated
+ * set is its strongest. Scores are on the field's scale, so one above 100 beats
+ * the best of the league's own ranking.
+ */
+async function megasMain() {
+  const published = JSON.parse(readFileSync(join(OUT, 'rankings.json'), 'utf8')) as
+    Record<LeagueId, { engineRev: number; entries: { ref: string; tiers: Record<string, { rec: number[] }> }[] }>;
+  const out: Record<string, unknown> = {};
+  const sets: Record<string, Record<string, unknown>> = {};
+  for (const { id: lg } of LEAGUES) {
+    const t0 = performance.now();
+    const { pool, recOf, overall, scoresOf } = await scorePool(lg, true);
+    // The field is scored again on the way: it has to come out as published, or these are not on the same scale.
+    const was = new Map(published[lg].entries.map((e) => [e.ref, e.tiers[ALL].rec.join()]));
+    const off = pool.field.filter((f) => was.has(f.ref) && was.get(f.ref) !== scoresOf(recOf.get(f.ref)!).join()).map((f) => f.ref);
+    if (off.length || published[lg].engineRev !== ENGINE_REV) throw new Error(`${lg}: ${off.length} published scores not reproduced (${off.slice(0, 5)}), run npm run matrix`);
+
+    const byRef = new Map<string, number[]>();
+    pool.variants.forEach((v, i) => { if (v.ranked) (byRef.get(v.ref) ?? byRef.set(v.ref, []).get(v.ref)!).push(i); });
+    const entries = [...byRef].map(([ref, mine]) => {
+      mine.sort((x, y) => overall[y] - overall[x]);
+      const { fast, charges } = pool.variants[mine[0]].mon;
+      const pick = defaultFromTable(buildTable(ref, lg));
+      (sets[ref] ??= {})[lg] = { fast: fast.id, charges: charges.map((c) => c.id), iv: [ivKey(pick), pick.rank] };
+      const rec = scoresOf(mine[0]);
+      return {
+        ref, name: displayName(ref), pvpoke: null,
+        loadouts: mine.slice(0, MOVESETS_MAX).map((i) => [pool.variants[i].label, overall[i]]),
+        tiers: { [ALL]: { rec, best: rec, set: 0 } },
+      };
+    });
+    entries.sort((a, b) => b.tiers[ALL].rec[0] - a.tiers[ALL].rec[0]);
+    out[lg] = { engineRev: ENGINE_REV, entries };
+    console.log(`${lg.padEnd(7)} ${entries.length} Megas, ${pool.variants.length} variants ${((performance.now() - t0) / 1000).toFixed(0)}s, field reproduced`);
+    console.log(`        ${entries.slice(0, 6).map((e) => `${e.name} ${e.tiers[ALL].rec[0]}`).join(', ')}`);
+  }
+  writeFileSync(join(OUT, 'megas.json'), JSON.stringify(out));
+  writeFileSync(join(OUT, 'mega-sets.json'), JSON.stringify(sets));
+}
+
 async function main() {
   const rankings: Record<string, unknown> = {};
   const matrices: Record<string, unknown> = {};
@@ -489,38 +598,8 @@ async function main() {
     const bt = fitBradleyTerry(R, nF);
     const tSim = performance.now();
 
-    // The rankings: PvPoke's method, every loadout against PvPoke's field.
-    const pool = buildPvPool(lg);
-    const nV = pool.variants.length, nJ = pool.field.length, nS = PV_SCENARIOS.length;
-    const aBuf = new SharedArrayBuffer(nV * nJ * nS * 2);
-    await parallel('pv', lg, nV, aBuf, (f, t) => pvSweep(pool, new Uint16Array(aBuf), f, t));
-    const adj = new Uint16Array(aBuf);
-    const fieldIdx = new Map(pool.field.map((f, j) => [f.ref, j]));
-    const recOf = new Map<string, number>();
-    pool.variants.forEach((v, i) => { if (v.recommended && !recOf.has(v.ref)) recOf.set(v.ref, i); });
-    const pv = loadPvPokeNode();
-    const statics = pool.variants.map((v) => pvStatics(pv, v.ref, PV_CP[lg], v.moves[0], v.moves[1]));
-    const cat = pool.variants.map(() => new Array<number>(nS));
-    const row = new Float64Array(nJ);
-    for (let s = 0; s < nS; s++) {
-      const mean = (i: number) => { let t = 0; for (let k = 0; k < nJ; k++) t += adj[(i * nJ + k) * nS + s]; return Math.floor(t / nJ); };
-      const base = pool.field.map((f) => mean(recOf.get(f.ref)!));
-      const best = Math.max(...base);
-      const w = base.map((b, j) => opponentWeight(b, best, pool.field[j].weight));
-      const raw = pool.variants.map((v, i) => {
-        for (let k = 0; k < nJ; k++) row[k] = adj[(i * nJ + k) * nS + s];
-        const self = fieldIdx.get(v.ref);
-        const wv = self === undefined ? w : w.map((x, k) => (k === self ? 0 : x));
-        const sc = categoryScore(row, wv, PV_SCENARIOS[s].slug === 'switches');
-        return PV_SCENARIOS[s].slug === 'chargers' ? sc * statics[i].chargerMult : sc;
-      });
-      // Normalised against the field's own sets, as PvPoke normalises its list.
-      const top = Math.max(...pool.field.map((f) => raw[recOf.get(f.ref)!]));
-      raw.forEach((x, i) => { cat[i][s] = normalise(x, top); });
-    }
-    const overall = pool.variants.map((_, i) => overallScore(cat[i], statics[i].consistency));
-    // Score arrays follow CATEGORIES: overall, the five roles, consistency.
-    const scoresOf = (i: number) => [overall[i], ...cat[i], statics[i].consistency];
+    const { pool, recOf, overall, scoresOf } = await scorePool(lg);
+    const nV = pool.variants.length, nJ = pool.field.length;
 
     const ref = loadReference(lg);
     const byRef = new Map<string, number[]>();
@@ -577,4 +656,4 @@ async function main() {
   console.log(`\nwrote rankings.json and matrix.json (engineRev ${ENGINE_REV})`);
 }
 
-if (isMainThread) await main();
+if (isMainThread) await (process.argv.includes('--megas') ? megasMain() : main());

@@ -38,6 +38,7 @@ export const MetaCard = memo(function MetaCard({
   score,
   cat,
   record,
+  megas = false,
   hero = false,
   selected = false,
   onOpen,
@@ -50,6 +51,8 @@ export const MetaCard = memo(function MetaCard({
   cat: CategoryId;
   /** Wins and losses against the meta field, once simulated. */
   record: { wins: number; losses: number; of: number } | null;
+  /** Whether the ranking its roles are placed in counts Megas. */
+  megas?: boolean;
   hero?: boolean;
   selected?: boolean;
   onOpen: (ref: string) => void;
@@ -58,7 +61,7 @@ export const MetaCard = memo(function MetaCard({
   const sp = speciesOf(refId);
   const { shadow } = parseRef(refId);
   // Roles within the head of their category; lit on the star row.
-  const elite = useMemo(() => eliteRoles(league, refId), [league, refId]);
+  const elite = useMemo(() => eliteRoles(league, refId, megas), [league, refId, megas]);
   const moves = useMemo(() => (sp ? movesFor(sp, league, shadow) : null), [sp, league, shadow]);
   const spread = useMemo(() => (sp ? defaultSpreadFor(refId, league, true) : null), [sp, refId, league]);
 
@@ -159,7 +162,7 @@ export const MetaCard = memo(function MetaCard({
     </button>
   );
 }, (a, b) =>
-  a.refId === b.refId && a.league === b.league && a.rank === b.rank && a.score === b.score && a.cat === b.cat && a.hero === b.hero
+  a.refId === b.refId && a.league === b.league && a.rank === b.rank && a.score === b.score && a.cat === b.cat && a.megas === b.megas && a.hero === b.hero
   && a.selected === b.selected && a.onOpen === b.onOpen && a.record?.wins === b.record?.wins && a.record?.losses === b.record?.losses);
 
 /** A move in two lines: its name and pace, then what it deals and what it costs (or, for a fast move, banks). */

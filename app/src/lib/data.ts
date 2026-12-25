@@ -1,4 +1,5 @@
 import speciesRaw from '../data/species.json';
+import megaSetsRaw from '../data/mega-sets.json';
 import opponentsRaw from '../data/opponents.json';
 import type { ChargeMove, FastMove, League, LeagueId, Species, SpeciesForm, SpeciesRef } from './types';
 import { artefact } from './artefact';
@@ -66,7 +67,27 @@ function hydrateLeagueMoves(lm: RawLeagueMoves | undefined): Species['leagueMove
     : undefined;
 }
 
-export const SPECIES: Species[] = raw.species.map((s) => ({
+/**
+ * A Mega's rated set and default roll per league. PvPoke rates none, so these
+ * are read off our own scores for it (`npm run megas`); without them a Mega
+ * would run its weakest charged move and search 4096 rolls to be drawn.
+ */
+const MEGA_SETS = megaSetsRaw as unknown as Record<string, Partial<Record<LeagueId, { fast: string; charges: string[]; iv: [number, number] }>>>;
+
+function withMegaSets(s: Species): Species {
+  const sets = Object.entries(MEGA_SETS[s.id] ?? {});
+  if (!sets.length) return s;
+  const charge = (id?: string) => s.chargeMoves.find((m) => m.id === id) ?? null;
+  return {
+    ...s,
+    leagueMoves: Object.fromEntries(sets.map(([lg, m]) => [lg, {
+      fast: s.fastMoves.find((f) => f.id === m.fast)!, charge: charge(m.charges[0])!, charge2: charge(m.charges[1]),
+    }])),
+    defaultIv: Object.fromEntries(sets.map(([lg, m]) => [lg, m.iv])),
+  };
+}
+
+export const SPECIES: Species[] = raw.species.map((s) => withMegaSets({
   ...s,
   fastMoves: s.fastMoves.map((k) => raw.moves[k] as FastMove),
   chargeMoves: s.chargeMoves.map((k) => raw.moves[k] as ChargeMove),

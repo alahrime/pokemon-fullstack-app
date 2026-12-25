@@ -14,6 +14,8 @@ export interface AppStateShape {
   league: LeagueId;
   /** A limited cup (a `PRESET_FORMATS` key) played on top of `league`'s cap, or null for the plain league. */
   cup: string | null;
+  /** Rank Megas and Primals too, on the landing board and Rankings. */
+  megas: boolean;
   /** Ref, may carry a `_shadow` suffix. */
   species: string;
   shadow: boolean;
@@ -148,6 +150,7 @@ export const INITIAL_STATE: AppStateShape = {
   screen: 'landing',
   league: 'great',
   cup: null,
+  megas: false,
   species: 'azumarill',
   shadow: false,
   bestBuddy: false,

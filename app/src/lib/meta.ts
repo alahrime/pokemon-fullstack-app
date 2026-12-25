@@ -24,13 +24,13 @@ export const META_N = 36;
 /** The six roles the radar draws, in the order PvPoke's hexagon reads them. */
 export const ROLE_IDS: readonly CategoryId[] = ['leads', 'switches', 'chargers', 'closers', 'attackers', 'consistency'];
 
-export function metaRows(lg: LeagueId, cat: CategoryId): RankRow[] {
-  return rankingsFor(lg, DEFAULT_TIER(lg), cat).filter((r) => isSimulated(r.ref));
+export function metaRows(lg: LeagueId, cat: CategoryId, megas = false): RankRow[] {
+  return rankingsFor(lg, DEFAULT_TIER(lg), cat, megas).filter((r) => isSimulated(r.ref));
 }
 
 /** The top `META_N` by Overall: the field key wins, losses, the matrix and the web are all measured over. */
-export function metaField(lg: LeagueId, n = META_N): string[] {
-  return metaRows(lg, 'overall').slice(0, n).map((r) => r.ref);
+export function metaField(lg: LeagueId, n = META_N, megas = false): string[] {
+  return metaRows(lg, 'overall', megas).slice(0, n).map((r) => r.ref);
 }
 
 export interface RoleScore {
@@ -42,13 +42,13 @@ export interface RoleScore {
 const profileCache = new Map<string, Record<CategoryId, RoleScore>>();
 
 /** A species' score and position in every category, read off the same orderings the Rankings screen shows. */
-export function roleProfile(lg: LeagueId, ref: string): Record<CategoryId, RoleScore> {
-  const key = `${lg}|${ref}`;
+export function roleProfile(lg: LeagueId, ref: string, megas = false): Record<CategoryId, RoleScore> {
+  const key = `${lg}|${ref}|${megas}`;
   const hit = profileCache.get(key);
   if (hit) return hit;
   const out = {} as Record<CategoryId, RoleScore>;
   for (const c of CATEGORIES) {
-    const rows = metaRows(lg, c.id);
+    const rows = metaRows(lg, c.id, megas);
     const i = rows.findIndex((r) => r.ref === ref);
     out[c.id] = i < 0 ? { score: 0, rank: rows.length + 1 } : { score: rows[i].score, rank: i + 1 };
   }
@@ -57,8 +57,8 @@ export function roleProfile(lg: LeagueId, ref: string): Record<CategoryId, RoleS
 }
 
 /** Roles a species is elite in: within the top `cut` of that category. */
-export function eliteRoles(lg: LeagueId, ref: string, cut = 25): CategoryId[] {
-  const p = roleProfile(lg, ref);
+export function eliteRoles(lg: LeagueId, ref: string, megas = false, cut = 25): CategoryId[] {
+  const p = roleProfile(lg, ref, megas);
   return ROLE_IDS.filter((id) => p[id].rank <= cut);
 }
 

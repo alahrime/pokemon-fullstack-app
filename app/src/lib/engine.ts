@@ -864,12 +864,14 @@ const DEFAULT_CP_SLACK = 5;
  * the cap — anything that maxes out before the limit — still gets its best
  * roll rather than nothing.
  */
-export function defaultSpreadFor(ref: string, leagueId: LeagueId, bestBuddy = false): RankedEntry {
+export function defaultSpreadFor(ref: string, leagueId: LeagueId, boost = false): RankedEntry {
+  const { id, shadow } = parseRef(ref);
+  const species = OPPONENT_POOL_BY_ID.get(id)!;
+  // No Mega is a Best Buddy, and its flag means the Mega Level it does not start at (see boostShown).
+  const bestBuddy = boost && !isMega(species);
   const key = `${ref}|${leagueId}|${bestBuddy ? 'bb' : ''}`;
   const hit = defaultCache.get(key);
   if (hit) return hit;
-  const { id, shadow } = parseRef(ref);
-  const species = OPPONENT_POOL_BY_ID.get(id)!;
   const league = LEAGUE_BY_ID.get(leagueId)!;
   const maxIdx = levelCapIdx(species, league, bestBuddy);
   // The generator records the pick and its rank (scripts/build-best-spreads.ts),

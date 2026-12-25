@@ -36,6 +36,7 @@ import {
   buildTable,
   defaultFromTable,
   defaultSpreadFor,
+  isMega,
 } from '../src/lib/engine';
 import { QUERY_FORMS, compileQuery } from '../src/lib/query';
 import { CATEGORIES, LOSS_CURVE, SHIELD_BONUS, SOFT_CAP, rating } from '../src/lib/scenarios';
@@ -45,7 +46,7 @@ import { TEAM_ENGINE_REV, TEAM_PASSES, TEAM_TIERS, bestTeams, coresFor, pillarsF
 import { summaryFor } from '../src/lib/summary';
 import { LANDING_FEATURED_N, LANDING_STRATUM } from '../src/lib/summarySpec';
 import { relevanceWeights, typeCoverage, typePressure, worstSharedWeakness } from '../src/lib/synergy';
-import { DEFAULT_TIER, ENGINE_REV, btFitFor, fieldPool, overallOf, teamPool } from '../src/lib/rankings';
+import { DEFAULT_TIER, ENGINE_REV, MEGA_REV, btFitFor, fieldPool, overallOf, rankingsFor, teamPool } from '../src/lib/rankings';
 import { toCsv } from '../src/lib/exportData';
 import type { BattleResult, LeagueId, RankedEntry } from '../src/lib/types';
 
@@ -750,6 +751,16 @@ console.log('\n── default-spread index ────────────�
   const withIdx = SPECIES.filter((sp) => sp.defaultIv && Object.keys(sp.defaultIv).length);
   check('species.json carries the defaultIv index', withIdx.length > 500,
     `${withIdx.length} species indexed — if 0, run \`npm run best-spreads\``);
+  for (const lg of LEAGUES) {
+    check(`${lg}: Megas scored at the rankings' engine rev`, MEGA_REV(lg) === ENGINE_REV(lg), `megas ${MEGA_REV(lg)}, rankings ${ENGINE_REV(lg)} — run \`npm run megas\``);
+    const lost = rankingsFor(lg, DEFAULT_TIER(lg), 'overall', true).filter((r) => {
+      const sp = speciesOf(r.ref)!;
+      if (!isMega(sp)) return false;
+      const m = movesFor(sp, lg, false);
+      return !sp.defaultIv?.[lg] || r.loadouts[0][0] !== `${m.fast.name} · ${m.charges.map((c) => c.name).join(' / ')}`;
+    });
+    check(`${lg}: every ranked Mega runs the set it was scored on`, lost.length === 0, lost.slice(0, 5).map((r) => r.ref).join(', '));
+  }
   const key = (e: RankedEntry) => JSON.stringify([e.a, e.d, e.s, e.cp, e.lvl, e.atk, e.def, e.hp, e.rank, e.forms ?? null]);
   let n = 0;
   const bad: string[] = [];
@@ -758,7 +769,7 @@ console.log('\n── default-spread index ────────────�
       for (const ref of sp.shadowEligible ? [sp.id, `${sp.id}_shadow`] : [sp.id]) {
         for (const bb of [false, true]) {
           n++;
-          if (key(defaultSpreadFor(ref, lg, bb)) !== key(defaultFromTable(buildTable(ref, lg, bb)))) bad.push(`${ref} ${lg}${bb ? ' bb' : ''}`);
+          if (key(defaultSpreadFor(ref, lg, bb)) !== key(defaultFromTable(buildTable(ref, lg, bb && !isMega(sp))))) bad.push(`${ref} ${lg}${bb ? ' bb' : ''}`);
         }
       }
     }

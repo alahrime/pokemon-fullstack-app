@@ -14,6 +14,32 @@ beforeEach(() => {
   vi.restoreAllMocks();
 });
 
+/**
+ * Types `name` into a species search and returns its row once the board shows
+ * the query's matches.
+ *
+ * Two things made the bare `waitFor` flaky. The empty box opens on a random
+ * draw of 250 tiles, and where the seeded Math.random happens to be by this
+ * test (it depends on what ran before it in the file) that draw can already
+ * hold the species. Then the row was found before the query applied, which
+ * proved nothing about the search. So the wait first requires the status strip
+ * to read as a match count, not "random draw". Second, the query lands after a
+ * 120ms wall-clock debounce plus a render of the result board. That takes about
+ * 600ms under full-suite load, so the 1000ms default ran out. No seed pins
+ * render time, so the timeout is longer.
+ */
+async function pickFromSearch(scope: ParentNode, input: HTMLInputElement, name: string): Promise<Element> {
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: name } });
+  return waitFor(() => {
+    const status = scope.querySelector('.search-status-count');
+    if (!status || /random draw/i.test(status.textContent ?? '')) throw new Error(`query "${name}" not applied yet`);
+    const r = [...scope.querySelectorAll('.search-row')].find((x) => new RegExp(name, 'i').test(x.textContent ?? ''));
+    if (!r) throw new Error(`no ${name}`);
+    return r;
+  }, { timeout: 5000 });
+}
+
 describe('TeamBuilderScreen — adding through the modal', () => {
   it('builds a Pokémon in the modal and lands it in a slot', async () => {
     const { container } = renderApp(<TeamBuilderScreen size={3} />);
@@ -22,13 +48,7 @@ describe('TeamBuilderScreen — adding through the modal', () => {
     expect(modal).toBeTruthy();
 
     const input = modal.querySelector('.species-search input') as HTMLInputElement;
-    fireEvent.focus(input);
-    fireEvent.change(input, { target: { value: 'registeel' } });
-    const row = await waitFor(() => {
-      const r = [...modal.querySelectorAll('.search-row')].find((x) => /registeel/i.test(x.textContent ?? ''));
-      if (!r) throw new Error('no Registeel');
-      return r;
-    });
+    const row = await pickFromSearch(modal, input, 'registeel');
     fireEvent.mouseDown(row);
 
     const commit = [...modal.querySelectorAll('button')]
@@ -53,14 +73,7 @@ describe('TeamBuilderScreen — adding through the modal', () => {
     const { container } = renderApp(<TeamBuilderScreen size={3} />);
     // Put one member in by hand first; a load must not append to it.
     const search = container.querySelector('.team-add input') as HTMLInputElement;
-    fireEvent.focus(search);
-    fireEvent.change(search, { target: { value: 'azumarill' } });
-    const row = await waitFor(() => {
-      const r = [...container.querySelectorAll('.search-dropdown .search-row')]
-        .find((x) => /azumarill/i.test(x.textContent ?? ''));
-      if (!r) throw new Error('no Azumarill');
-      return r;
-    });
+    const row = await pickFromSearch(container, search, 'azumarill');
     fireEvent.mouseDown(row);
     expect(container.querySelectorAll('.team-slot.is-empty').length).toBe(2);
 
@@ -77,14 +90,7 @@ describe('TeamBuilderScreen — adding through the modal', () => {
     for (const name of ['azumarill', 'registeel']) {
       // Remounted on every pick — a stale reference searches a detached node.
       const search = container.querySelector('.team-add input') as HTMLInputElement;
-      fireEvent.focus(search);
-      fireEvent.change(search, { target: { value: name } });
-      const row = await waitFor(() => {
-        const r = [...container.querySelectorAll('.search-dropdown .search-row')]
-          .find((x) => new RegExp(name, 'i').test(x.textContent ?? ''));
-        if (!r) throw new Error(`no ${name}`);
-        return r;
-      });
+      const row = await pickFromSearch(container, search, name);
       fireEvent.mouseDown(row);
     }
     fireEvent.click(screen.getByRole('button', { name: /Suggest next pick/i }));
@@ -99,14 +105,7 @@ describe('TeamBuilderScreen — adding through the modal', () => {
     const { container } = renderApp(<TeamBuilderScreen size={3} />);
     for (const name of ['azumarill', 'registeel', 'medicham']) {
       const search = container.querySelector('.team-add input') as HTMLInputElement;
-      fireEvent.focus(search);
-      fireEvent.change(search, { target: { value: name } });
-      const row = await waitFor(() => {
-        const r = [...container.querySelectorAll('.search-dropdown .search-row')]
-          .find((x) => new RegExp(name, 'i').test(x.textContent ?? ''));
-        if (!r) throw new Error(`no ${name}`);
-        return r;
-      });
+      const row = await pickFromSearch(container, search, name);
       fireEvent.mouseDown(row);
     }
     fireEvent.click(screen.getByRole('button', { name: /Analyse team/i }));

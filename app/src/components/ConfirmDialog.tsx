@@ -8,9 +8,11 @@ export interface ConfirmOptions {
   /** Names the action ("Delete team"), never a bare "OK". */
   confirmLabel: string;
   cancelLabel?: string;
+  /** Something is lost: a hazard mark on the head, and the action in red. */
+  danger?: boolean;
 }
 
-function ConfirmDialog({ title, body, confirmLabel, cancelLabel = 'Cancel', onDone }: ConfirmOptions & { onDone: (ok: boolean) => void }) {
+function ConfirmDialog({ title, body, confirmLabel, cancelLabel = 'Cancel', danger, onDone }: ConfirmOptions & { onDone: (ok: boolean) => void }) {
   const cancel = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   // Layout effect: focus moves in the same commit that shows the dialog, so nothing (a test, a fast Enter) sees it
@@ -34,7 +36,7 @@ function ConfirmDialog({ title, body, confirmLabel, cancelLabel = 'Cancel', onDo
   }, [onDone]);
   return (
     <div className="modal-scrim confirm-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onDone(false); }}>
-      <div className="modal-panel confirm-panel" ref={panel} role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+      <div className={`modal-panel confirm-panel${danger ? ' is-danger' : ''}`} ref={panel} role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body">
         <div className="modal-head">
           <span className="hud-label" id="confirm-title">{title}</span>
         </div>

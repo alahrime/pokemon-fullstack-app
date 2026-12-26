@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { useState } from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { renderApp } from '../../test/render';
@@ -108,6 +109,44 @@ describe('the hero stat meters', () => {
     for (const stat of ['atk', 'def', 'hp']) {
       expect(types, stat).toMatch(new RegExp(`--meter-${stat}:[^;]*var\\(--color-text\\)`));
     }
+  });
+});
+
+describe('IVAdjuster typing', () => {
+  const Live = ({ start }: { start: IV }) => {
+    const [iv, setIv] = useState(start);
+    return <IVAdjuster iv={iv} onBump={(k, d) => setIv((c) => ({ ...c, [k]: c[k] + d }))} />;
+  };
+  const open = (label: string) => {
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Type ${label}`) }));
+    return screen.getByRole('textbox', { name: new RegExp(`^${label}`) }) as HTMLInputElement;
+  };
+  const at = (label: string) => screen.getByRole('slider', { name: label }).getAttribute('aria-valuenow');
+
+  it.each(['Attack', 'Defense', 'HP'])('sets %s from its number, and moves the bar with it', (label) => {
+    renderApp(<Live start={{ a: 3, d: 3, s: 3 }} />);
+    const box = open(label);
+    fireEvent.change(box, { target: { value: '12' } });
+    expect(at(label)).toBe('12');
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: `Type ${label}, now 12` }));
+  });
+  it('takes whole numbers from 0 to 15 only', () => {
+    renderApp(<Live start={{ a: 3, d: 3, s: 3 }} />);
+    const box = open('Attack');
+    for (const [typed, want] of [['99', '15'], ['0', '0'], ['-7', '7'], ['4.', '4'], ['', '4'], ['x', '4']]) {
+      fireEvent.change(box, { target: { value: typed } });
+      expect(at('Attack')).toBe(want);
+    }
+    fireEvent.blur(box);
+    expect(screen.getByRole('button', { name: 'Type Attack, now 4' })).toBeTruthy();
+  });
+  it('puts the old value back on Escape', () => {
+    renderApp(<Live start={{ a: 3, d: 3, s: 3 }} />);
+    const box = open('Attack');
+    fireEvent.change(box, { target: { value: '9' } });
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(at('Attack')).toBe('3');
   });
 });
 

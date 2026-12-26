@@ -67,7 +67,8 @@ const SPARK_MS = 900;
  * (ticks at 5 and 10), filling warm as the value climbs and lighting up at 15. Unlike the
  * game's read-only display these ticks are the control — clicking tick n sets
  * the IV directly, which beats stepping from 0 to 15 one button press at a
- * time. The -/+ buttons stay for fine adjustment and keyboard use.
+ * time. The -/+ buttons stay for fine adjustment and keyboard use, and the
+ * number itself opens for typing.
  */
 function StatRow({
   label,
@@ -85,6 +86,25 @@ function StatRow({
   size: number;
 }) {
   const changed = useChanged(value);
+  /** What is typed while the number is open, and what Escape puts back. Null when it is a readout. */
+  const [draft, setDraft] = useState<{ text: string; from: number } | null>(null);
+  const valueRef = useRef<HTMLButtonElement>(null);
+  /** Any other control on the row takes over from the typing. */
+  const bump = (d: number) => { setDraft(null); onBump(d); };
+  const type = (raw: string) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 2);
+    const v = Math.min(MAX_IV, Number(digits));
+    setDraft((d) => d && { ...d, text: digits && String(v) });
+    // The bar follows every keystroke; an emptied box has no value to follow yet.
+    if (digits && v !== value) onSet(v);
+  };
+  /** Closed from the keyboard, focus goes back to the number rather than to nowhere. */
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (draft || !refocus.current) return;
+    refocus.current = false;
+    valueRef.current?.focus();
+  }, [draft]);
   const perfect = value === MAX_IV;
   const trackRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -147,6 +167,7 @@ function StatRow({
           // Left button / touch / pen only.
           if (e.button !== 0) return;
           e.preventDefault();
+          setDraft(null);
           setDragging(true);
           setCenters(measure());
           // Capture so the drag survives leaving the track, and so a pointerup
@@ -234,14 +255,54 @@ function StatRow({
         )}
       </div>
 
-      <span className={`iv-value numeric${changed ? ' is-changing' : ''}`}>{value}</span>
+      {draft ? (
+        <input
+          className="iv-value is-editing numeric"
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          autoFocus
+          aria-label={`${label}, 0 to ${MAX_IV}`}
+          value={draft.text}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => type(e.target.value)}
+          onBlur={() => setDraft(null)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              refocus.current = true;
+              setDraft(null);
+            } else if (e.key === 'Escape') {
+              // Only the edit is abandoned, not the dialog it may be in.
+              e.stopPropagation();
+              refocus.current = true;
+              if (draft.from !== value) onSet(draft.from);
+              setDraft(null);
+            } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+              e.preventDefault();
+              type(String(Math.max(0, value + (e.key === 'ArrowUp' ? 1 : -1))));
+            }
+          }}
+        />
+      ) : (
+        <button
+          ref={valueRef}
+          type="button"
+          className={`iv-value numeric${changed ? ' is-changing' : ''}`}
+          onClick={() => setDraft({ text: String(value), from: value })}
+          title={`Type a value for ${label}`}
+          aria-label={`Type ${label}, now ${value}`}
+        >
+          {value}
+        </button>
+      )}
 
       <span className="flex gap-[3px]">
         <button
           type="button"
           className="iv-step"
           style={{ width: size, height: size }}
-          onClick={() => onBump(-1)}
+          onClick={() => bump(-1)}
           aria-label={`Decrease ${label}`}
           disabled={value === 0}
         >
@@ -251,7 +312,7 @@ function StatRow({
           type="button"
           className="iv-step"
           style={{ width: size, height: size }}
-          onClick={() => onBump(1)}
+          onClick={() => bump(1)}
           aria-label={`Increase ${label}`}
           disabled={value === MAX_IV}
         >

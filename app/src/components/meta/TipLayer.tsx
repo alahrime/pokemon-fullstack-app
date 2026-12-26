@@ -9,6 +9,7 @@ import { CATEGORY_BY_ID, type CategoryId } from '../../lib/scenarios';
 import type { LeagueId } from '../../lib/types';
 import { defenceOf, strongAgainst, TypeChips } from './TypeFacts';
 import { buildDust, dustLabel } from '../../lib/dust';
+import { Sprite } from '../Sprite';
 import { ShieldPips } from './ShieldSeg';
 import { fmt, verdictOf } from './metaText';
 
@@ -18,6 +19,7 @@ import { fmt, verdictOf } from './metaText';
  * Anything carrying `data-tip` gets one, so a card with a dozen of them costs
  * no state and no listeners of its own. The attribute is a key, not the text:
  *   type|fire            a type, both ways
+ *   share|fire           who on the page is that type
  *   type|fire|ghost,fire that type on a Pokémon, with its whole typing defending
  *   move|<ref>|<moveId>  a move as this Pokémon throws it
  *   role|<id>|<ref>      its place in a role
@@ -29,7 +31,7 @@ import { fmt, verdictOf } from './metaText';
  * enhancement for a pointer or a keyboard: everything it says is on the page
  * in the dossier, which is what a tap opens.
  */
-function content(key: string, league: LeagueId, field: readonly string[], megas: boolean): ReactNode {
+function content(key: string, league: LeagueId, field: readonly string[], shown: readonly string[], megas: boolean): ReactNode {
   const [kind, a, b, named] = key.split('|');
   if (kind === 'type') {
     const types = b?.split(',') ?? [a];
@@ -41,6 +43,22 @@ function content(key: string, league: LeagueId, field: readonly string[], megas:
         {types.length > 1 && <p className="tip-note">Defending as {types.join(' / ')}</p>}
         <TypeChips label="Weak to" list={weak} tone="bad" />
         <TypeChips label="Resists" list={resist} tone="good" />
+      </>
+    );
+  }
+  if (kind === 'share') {
+    const of = shown.filter((r) => speciesOf(r)?.types.includes(a));
+    return (
+      <>
+        <Head icon={a} title={a} sub={`${of.length} of the ${shown.length} below`} />
+        {of.length > 0 ? (
+          <div className="tip-mons">
+            {of.map((r) => {
+              const sp = speciesOf(r)!;
+              return <Sprite key={r} sprite={sp.sprite} dex={sp.dex} size={miniSize(of.length)} shadow={parseRef(r).shadow} />;
+            })}
+          </div>
+        ) : <p className="tip-note">None of the ones below. It is in the makeup from the top {field.length} Overall.</p>}
       </>
     );
   }
@@ -136,6 +154,9 @@ function content(key: string, league: LeagueId, field: readonly string[], megas:
   return null;
 }
 
+/** Large while there are few, smaller as more are dealt, so the whole preview always fits on screen. */
+export const miniSize = (n: number) => (n <= 8 ? 48 : n <= 24 ? 40 : n <= 60 ? 32 : n <= 120 ? 26 : 20);
+
 function Head({ icon, title, sub }: { icon?: string; title: string; sub?: string }) {
   return (
     <header className="tip-head">
@@ -149,7 +170,8 @@ function Facts({ rows }: { rows: [string, string][] }) {
   return <dl className="tip-facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="numeric">{v}</dd></div>)}</dl>;
 }
 
-export function TipLayer({ league, field, megas }: { league: LeagueId; field: readonly string[]; megas: boolean }) {
+/** `shown` is who is drawn on the page under the makeup bar right now. */
+export function TipLayer({ league, field, shown, megas }: { league: LeagueId; field: readonly string[]; shown: readonly string[]; megas: boolean }) {
   const [tip, setTip] = useState<{ key: string; el: HTMLElement } | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
@@ -159,11 +181,13 @@ export function TipLayer({ league, field, megas }: { league: LeagueId; field: re
     const over = (e: PointerEvent) => show(at(e.target));
     const focus = (e: FocusEvent) => { if (e.target instanceof HTMLElement && e.target.dataset.tip && e.target.matches(':focus-visible')) show(e.target); };
     const hide = () => setTip(null);
+    // A tap is a pointerover and then a click. A type's preview is only here, so the click must not take it away again.
+    const click = (e: MouseEvent) => { if (!at(e.target)?.dataset.tip!.startsWith('share|')) hide(); };
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') hide(); };
     document.addEventListener('pointerover', over);
     document.addEventListener('focusin', focus);
     document.addEventListener('focusout', hide);
-    document.addEventListener('click', hide);
+    document.addEventListener('click', click);
     document.documentElement.addEventListener('pointerleave', hide);
     window.addEventListener('scroll', hide, true);
     window.addEventListener('keydown', key, true);
@@ -171,7 +195,7 @@ export function TipLayer({ league, field, megas }: { league: LeagueId; field: re
       document.removeEventListener('pointerover', over);
       document.removeEventListener('focusin', focus);
       document.removeEventListener('focusout', hide);
-      document.removeEventListener('click', hide);
+      document.removeEventListener('click', click);
       document.documentElement.removeEventListener('pointerleave', hide);
       window.removeEventListener('scroll', hide, true);
       window.removeEventListener('keydown', key, true);
@@ -193,7 +217,7 @@ export function TipLayer({ league, field, megas }: { league: LeagueId; field: re
     node.classList.toggle('is-below', !above);
   }, [tip]);
 
-  const body = tip && tip.el.isConnected ? content(tip.key, league, field, megas) : null;
+  const body = tip && tip.el.isConnected ? content(tip.key, league, field, shown, megas) : null;
   if (!tip || !body) return null;
-  return createPortal(<div ref={box} key={tip.key} className="tip" role="tooltip">{body}</div>, document.body);
+  return createPortal(<div ref={box} key={tip.key} className="tip" role="tooltip" data-kind={tip.key.split('|')[0]}>{body}</div>, document.body);
 }

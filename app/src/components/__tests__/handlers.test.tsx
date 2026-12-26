@@ -220,15 +220,12 @@ describe('AddPokemonModal', () => {
   it('adjusts the IVs and puts them back to the rank-1 roll', async () => {
     const { container } = open();
     await choose(container, 'azumarill');
-    const steppers = container.querySelectorAll('.iv-adjuster button');
-    expect(steppers.length).toBeGreaterThan(0);
-    const before = container.querySelector('.iv-value')?.textContent;
-    fireEvent.click(steppers[0]);
-    const reset = container.querySelector('.modal-reset')!;
-    fireEvent.click(reset);
-    if (before !== undefined) {
-      expect(container.querySelector('.iv-value')?.textContent).toBe(before);
-    }
+    const shown = () => container.querySelector('.iv-value')!.textContent;
+    const before = shown();
+    fireEvent.click(container.querySelector('.iv-step:not(:disabled)')!);
+    expect(shown()).not.toBe(before);
+    fireEvent.click(container.querySelector('.modal-reset')!);
+    expect(shown()).toBe(before);
   });
 
   it('allows a build with no charged move at all, and says so', async () => {

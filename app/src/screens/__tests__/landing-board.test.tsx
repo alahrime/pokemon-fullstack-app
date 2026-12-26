@@ -38,13 +38,11 @@ describe('league panels', () => {
 });
 
 describe('the live board', () => {
-  it('deals the ranking as an ordered podium then an ordered grid, in ranking order', async () => {
+  it('deals the ranking as one ordered list, in ranking order, the first three marked', async () => {
     const { container } = renderApp(<LandingScreen />);
     const b = await board(container);
-    const podium = b.querySelector('ol.meta-podium')!;
-    const grid = b.querySelector('ol.meta-grid')!;
-    expect(podium.querySelectorAll(':scope > li')).toHaveLength(3);
-    expect(grid.getAttribute('start')).toBe('4');
+    expect(b.querySelectorAll('ol')).toHaveLength(1);
+    expect([...b.querySelectorAll('.mc.is-podium')].map((m) => m.querySelector('.mc-rank')!.textContent)).toEqual(['#1', '#2', '#3']);
     const refs = [...b.querySelectorAll('.mc')].map((m) => m.getAttribute('data-ref'));
     expect(refs).toEqual(metaRows('great', 'overall').slice(0, refs.length).map((r) => r.ref));
     // A leaderboard may hold two forms of one species; it must not be de-duplicated into a team.
@@ -59,11 +57,12 @@ describe('the live board', () => {
     expect(first).toBe(metaRows('great', 'closers')[0].ref);
   });
 
-  it('names every type in the makeup bar, and speaks the shield options in full', async () => {
+  it('names every type in the makeup bar once, with its share, and speaks the shield options in full', async () => {
     const { container } = renderApp(<LandingScreen />);
     const b = await board(container);
-    // The bar is hidden from assistive tech, so a segment missing from the list would be missing outright.
-    expect(b.querySelectorAll('.meta-share-key')).toHaveLength(b.querySelectorAll('.meta-share-seg').length);
+    const segs = [...b.querySelectorAll('.meta-share-seg')];
+    for (const s of segs) expect(s.textContent).toMatch(new RegExp(`^${(s as HTMLElement).dataset.tip!.split('|')[1]}\\d+%$`));
+    expect(b.querySelectorAll('[data-tip^="share|"]')).toHaveLength(new Set(segs.map((s) => s.textContent!.replace(/\d+%/, ''))).size);
     const shields = b.querySelector('[role="group"][aria-label="Shields"]')!;
     expect([...shields.querySelectorAll('.seg-btn')].map((x) => x.getAttribute('aria-label'))).toEqual([
       'All: averaged over 0, 1 and 2 shields', '0 shields each', '1 shield each', '2 shields each',
@@ -96,7 +95,7 @@ describe('the live board', () => {
     const tip = document.body.querySelector('[role="tooltip"]')!;
     expect(tip.textContent).toContain(move.querySelector('.pc-move-name')!.textContent);
     expect(tip.textContent).toContain('Damage / energy');
-    fireEvent.pointerOver(b.querySelector('.mc-type')!);
+    fireEvent.pointerOver(b.querySelector('.mc-attr')!);
     expect(document.body.querySelectorAll('[role="tooltip"]')).toHaveLength(1);
     expect(document.body.querySelector('[role="tooltip"]')!.textContent).toContain('Weak to');
     fireEvent.keyDown(window, { key: 'Escape' });

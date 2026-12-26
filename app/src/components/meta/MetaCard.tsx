@@ -19,10 +19,11 @@ import { fmt } from './metaText';
  * The grammar is borrowed from the trading-card games rather than from a table
  * row: a frame in the Pokémon's own type colours (so a Steel/Fairy and a
  * Water/Ground read apart across the room), a name banner with the type disc
- * where a card's attribute sits, a row of role marks where the level stars go
- * — lit for every role it is elite in — an art window, a bracketed type line,
- * the moveset as the card's text box, and the score and roll as the footer
- * line a card puts its ATK/DEF on.
+ * where a card's attribute sits, an art window over a row of role marks where
+ * the level stars go — lit for every role it is elite in — the moveset beside
+ * them as the card's text box, and the score and roll as the footer line a card
+ * puts its ATK/DEF on. Wide rather than tall, so two or three rows of them fit
+ * the first screen.
  *
  * Everything is read from the same calls the ranking used (`defaultSpreadFor`,
  * `movesFor`), so the card cannot describe a build that did not earn its place.
@@ -39,7 +40,6 @@ export const MetaCard = memo(function MetaCard({
   cat,
   record,
   megas = false,
-  hero = false,
   selected = false,
   onOpen,
 }: {
@@ -53,7 +53,6 @@ export const MetaCard = memo(function MetaCard({
   record: { wins: number; losses: number; of: number } | null;
   /** Whether the ranking its roles are placed in counts Megas. */
   megas?: boolean;
-  hero?: boolean;
   selected?: boolean;
   onOpen: (ref: string) => void;
 }) {
@@ -87,7 +86,7 @@ export const MetaCard = memo(function MetaCard({
     <button
       ref={el}
       type="button"
-      className={`mc${hero ? ' is-hero' : ''}${podium}${selected ? ' is-selected' : ''}`}
+      className={`mc${podium}${selected ? ' is-selected' : ''}`}
       data-ref={refId}
       style={{ ['--t1' as string]: `var(--type-${t1})`, ['--t2' as string]: `var(--type-${t2})` }}
       onPointerMove={onMove}
@@ -105,42 +104,37 @@ export const MetaCard = memo(function MetaCard({
           ))}
         </span>
 
-        <span className="mc-stars" aria-label={elite.length ? `Elite in ${elite.map((e) => CATEGORY_BY_ID.get(e)!.label).join(', ')}` : 'No elite roles'}>
-          {ROLE_IDS.map((id) => (
-            <span key={id} className={`mc-star${elite.includes(id) ? ' is-lit' : ''}`} data-tip={`role|${id}|${refId}`} aria-hidden="true">
-              <RoleIcon id={id} size={11} />
+        <span className="mc-body">
+          <span className="mc-side">
+            <span className="mc-art">
+              <TypeScene types={sp.types} />
+              <Sprite sprite={sp.sprite} dex={sp.dex} size={96} shadow={shadow} className="mc-sprite" />
+              {record && (
+                <span className="numeric mc-record" data-tip={`record|${refId}`}>
+                  <b className="is-win">{record.wins}</b>
+                  <i>–</i>
+                  <b className="is-loss">{record.losses}</b>
+                </span>
+              )}
             </span>
-          ))}
-        </span>
-
-        <span className="mc-art">
-          <TypeScene types={sp.types} />
-          <Sprite sprite={sp.sprite} dex={sp.dex} size={hero ? 132 : 96} shadow={shadow} className="mc-sprite" />
-          {record && (
-            <span className="numeric mc-record" data-tip={`record|${refId}`}>
-              <b className="is-win">{record.wins}</b>
-              <i>–</i>
-              <b className="is-loss">{record.losses}</b>
+            <span className="mc-stars" aria-label={elite.length ? `Elite in ${elite.map((e) => CATEGORY_BY_ID.get(e)!.label).join(', ')}` : 'No elite roles'}>
+              {ROLE_IDS.map((id) => (
+                <span key={id} className={`mc-star${elite.includes(id) ? ' is-lit' : ''}`} data-tip={`role|${id}|${refId}`} aria-hidden="true">
+                  <RoleIcon id={id} size={9} />
+                </span>
+              ))}
             </span>
-          )}
-        </span>
-
-        <span className="mc-typeline">
-          [{sp.types.map((t, i) => (
-            <span key={t}>{i > 0 && ' / '}<span className="mc-type" data-tip={`type|${t}|${sp.types.join(',')}`}>{t}</span></span>
-          ))}
-          {shadow ? ' / Shadow' : ''}]
-        </span>
-
-        <span className="mc-text">
-          <MoveRow type={moves.fast.type} name={moves.fast.name} tip={`move|${refId}|${moves.fast.id}`} fast damage={fastMoveStats(moves.fast).damage} energy={`+${moves.fast.energyGain}`}>
-            <span className="numeric mc-turns">{moves.fast.turns} turn{moves.fast.turns === 1 ? '' : 's'}</span>
-          </MoveRow>
-          {moves.charges.map((c) => (
-            <MoveRow key={c.id} type={c.type} name={c.name} tip={`move|${refId}|${c.id}`} damage={chargeMoveStats(c).damage} energy={`${c.energy}`}>
-              <MoveCounts fast={moves.fast} charge={c} plain />
+          </span>
+          <span className="mc-text">
+            <MoveRow type={moves.fast.type} name={moves.fast.name} tip={`move|${refId}|${moves.fast.id}`} fast damage={fastMoveStats(moves.fast).damage} energy={`+${moves.fast.energyGain}`}>
+              <span className="numeric mc-turns">{moves.fast.turns} turn{moves.fast.turns === 1 ? '' : 's'}</span>
             </MoveRow>
-          ))}
+            {moves.charges.map((c) => (
+              <MoveRow key={c.id} type={c.type} name={c.name} tip={`move|${refId}|${c.id}`} damage={chargeMoveStats(c).damage} energy={`${c.energy}`}>
+                <span className="mc-turns"><MoveCounts fast={moves.fast} charge={c} plain /></span>
+              </MoveRow>
+            ))}
+          </span>
         </span>
 
         <span className="mc-foot numeric">
@@ -162,7 +156,7 @@ export const MetaCard = memo(function MetaCard({
     </button>
   );
 }, (a, b) =>
-  a.refId === b.refId && a.league === b.league && a.rank === b.rank && a.score === b.score && a.cat === b.cat && a.megas === b.megas && a.hero === b.hero
+  a.refId === b.refId && a.league === b.league && a.rank === b.rank && a.score === b.score && a.cat === b.cat && a.megas === b.megas
   && a.selected === b.selected && a.onOpen === b.onOpen && a.record?.wins === b.record?.wins && a.record?.losses === b.record?.losses);
 
 /** A move in two lines: its name and pace, then what it deals and what it costs (or, for a fast move, banks). */
@@ -181,8 +175,8 @@ export function MoveRow({ type, name, tip, damage, energy, fast = false, childre
       <span className={`pc-move-name${name.length > 14 ? ' is-long' : ''}`}>{name}</span>
       {children}
       <span className="numeric mc-move-stats">
-        <span><SwordIcon size={11} /><b>{fmt(damage)}</b> dmg</span>
-        <span><RoleIcon id="chargers" size={10} /><b>{energy}</b> energy</span>
+        <span><SwordIcon size={11} /><b>{fmt(damage)}</b><span className="mc-unit"> dmg</span></span>
+        <span><RoleIcon id="chargers" size={10} /><b>{energy}</b><span className="mc-unit"> energy</span></span>
       </span>
     </span>
   );

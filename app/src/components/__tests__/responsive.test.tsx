@@ -89,7 +89,7 @@ describe('no fixed length can outgrow its container', () => {
     // 860px query for a long time doing nothing at all: those containers are
     // grids, and flex properties on a grid item are inert. Six members stayed
     // packed into one row at 79px each, which is narrower than a move name.
-    const grids = ['.bt-members-3', '.bt-members-6', '.team-slots', '.meta-grid', '.meta-podium'];
+    const grids = ['.bt-members-3', '.bt-members-6', '.team-slots', '.meta-grid'];
     for (const g of grids) {
       const child = new RegExp(`\\${g}\\s*>\\s*\\*\\s*\\{[^}]*flex:`, 'm');
       expect(declarations, `${g} children given flex properties`).not.toMatch(child);

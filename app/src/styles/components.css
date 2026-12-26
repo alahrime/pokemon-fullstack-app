@@ -687,6 +687,24 @@ input[type='range'] { accent-color: var(--color-accent); }
   text-align: right;
   transition: color var(--dur-2) var(--ease-out);
 }
+/* The number is a control: a dotted foot says so, and it opens into a box of the same size, so nothing shifts. */
+button.iv-value, input.iv-value {
+  box-sizing: border-box;
+  width: calc(100% + 8px);
+  height: 26px;
+  margin: 0 -4px;
+  padding: 0 4px;
+  font-family: inherit;
+  line-height: 1;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+button.iv-value { cursor: text; text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
+button.iv-value:hover { background: color-mix(in srgb, var(--iv-fill) 18%, transparent); }
+input.iv-value { background: var(--iv-track); outline: 1px solid var(--iv-fill); outline-offset: 0; }
+button.iv-value:focus-visible { outline: var(--ring-width) solid var(--focus-ring); }
 .iv-value.is-changing { color: var(--iv-fill-max); }
 .iv-step {
   display: grid;
@@ -3485,8 +3503,9 @@ textarea.input { min-height: 90px; resize: vertical; }
      than to every descendant.
 
      The z-index puts the whole hero above the sections that follow it, so the
-     dropdown paints over the featured cards rather than under them. */
-  z-index: 5;
+     dropdown paints over them rather than under. It has to beat the board's
+     sticky deck (.meta-controls, 20) and stay under the nav (50). */
+  z-index: 25;
   border-bottom: var(--border-hairline) solid var(--rule-hairline);
 }
 
@@ -4544,6 +4563,13 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
    overlay, since it can be asked from inside a sheet or the build picker. */
 .confirm-scrim { z-index: 130; }
 .confirm-panel { width: min(440px, 100%); min-height: 0; }
+/* Something will be lost: hazard stripes along the head, and the action in red. */
+.confirm-panel.is-danger .modal-head { border-bottom: 0; }
+.confirm-panel.is-danger .modal-head::before { content: '⚠'; order: -1; font-size: var(--text-lg); line-height: 1; color: #e0565f; }
+.confirm-panel.is-danger .modal-head { justify-content: flex-start; }
+.confirm-panel.is-danger .confirm-body { background: repeating-linear-gradient(-45deg, #c4364a 0 8px, transparent 8px 16px) 0 0 / 100% 4px no-repeat; }
+.confirm-panel.is-danger .btn-primary { color: #fff; background: #c4364a; border-color: #c4364a; }
+.confirm-panel.is-danger .btn-primary:hover { background: #a92b3e; }
 /* Phones: a full 44px touch target (the default .btn is 35px). */
 @media (max-width: 820px) { .confirm-panel .modal-foot .btn { min-height: 44px; } }
 .confirm-body { margin: 0; padding: var(--space-4); font-size: var(--text-md); line-height: 1.5; color: var(--color-text); }

@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { displayName, speciesOf, spriteFallbackUrl, spriteUrl } from '../../lib/data';
 import { hasPair, pairRatings, ratingAt, type ShieldView } from '../../lib/meta';
 import type { LeagueId } from '../../lib/types';
 import { useShiny } from '../../state/ThemeContext';
+import { askRemove } from './WebConsole';
 
 const RING = 272;
 
@@ -52,12 +53,12 @@ function NodeImage({ sprite, dex, shiny, r }: { sprite: string; dex: number; shi
 /**
  * The meta as a web of counters.
  *
- * The head of the league sits on a ring in rank order, #1 at the top. At rest
+ * Its members sit on a ring in rank order, the highest at the top. At rest
  * each Pokémon is joined to the one that beats it hardest, so the picture is
  * the format's counter structure: who answers whom, and which few names most
  * of the arrows point back to. Point at a node and the ring re-wires around it
  * — green to everything it beats, red to everything that beats it, line weight
- * by margin.
+ * by margin — and carries a button to take it out (Delete, from the keyboard).
  */
 export function MetaWeb({
   league,
@@ -65,12 +66,23 @@ export function MetaWeb({
   shields,
   done,
   onOpen,
+  rank,
+  fresh,
+  leaving,
+  onRemove,
 }: {
   league: LeagueId;
   refs: readonly string[];
   shields: ShieldView;
   done: number;
   onOpen: (ref: string) => void;
+  /** Overall rank by ref; a pick from off the ranking has none. */
+  rank: ReadonlyMap<string, number>;
+  /** Just added: locks on once. */
+  fresh: string | null;
+  /** On its way out: dissolves. */
+  leaving: string | null;
+  onRemove: (ref: string) => void;
 }) {
   const shiny = useShiny();
   const [focused, setFocus] = useState<string | null>(null);
@@ -110,6 +122,15 @@ export function MetaWeb({
     if (!focus) return null;
     return { wins: edges.filter((e) => e.kind === 'win').length, losses: edges.filter((e) => e.kind === 'loss').length };
   }, [edges, focus]);
+
+  // Deleted from the keyboard: the next node round takes the focus.
+  const gone = useRef<{ ref: string; at: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!gone.current || refs.includes(gone.current.ref)) return;
+    nodes.current[Math.min(gone.current.at, refs.length - 1)]?.focus();
+    gone.current = null;
+  }, [refs]);
+  const tag = (r: string) => (rank.has(r) ? `#${rank.get(r)}` : 'Unranked');
 
   const path = (e: Edge) => {
     const [x1, y1] = pos.get(e.from)!;
@@ -157,7 +178,7 @@ export function MetaWeb({
           return (
             <g
               key={r}
-              className={`mw-node${focus === r ? ' is-focus' : ''}${dim ? ' is-dim' : ''}`}
+              className={`mw-node${focus === r ? ' is-focus' : ''}${dim ? ' is-dim' : ''}${leaving === r ? ' is-leaving' : ''}`}
               transform={`translate(${x},${y})`}
               style={{ ['--t1' as string]: `var(--type-${sp.types[0]})` }}
               onPointerEnter={() => setFocus(r)}
@@ -168,19 +189,34 @@ export function MetaWeb({
                 const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
                 if (step) { e.preventDefault(); nodes.current[(i + step + refs.length) % refs.length]?.focus(); }
                 if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(r); }
+                if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); void askRemove(r, (x) => { gone.current = { ref: r, at: i }; onRemove(x); }); }
               }}
               ref={(el) => { nodes.current[i] = el; }}
               tabIndex={r === (focus ?? refs[0]) ? 0 : -1}
               role="button"
-              aria-label={`#${i + 1} ${displayName(r)}`}
+              aria-label={`${tag(r)} ${displayName(r)}`}
+              aria-keyshortcuts="Delete"
             >
               <circle r={node + (node > 18 ? 3 : 1.5)} className="mw-node-ring" />
               <circle r={node} className="mw-node-bg" />
               <NodeImage key={`${sp.sprite}-${shiny}`} sprite={sp.sprite} dex={sp.dex} shiny={shiny} r={node} />
-              {labels && <text y={node + 14} textAnchor="middle" className="mw-label">#{i + 1}</text>}
+              {labels && <text y={node + 14} textAnchor="middle" className="mw-label">{rank.has(r) ? tag(r) : '–'}</text>}
+              {fresh === r && <circle r={node + 3} className="mw-ping" />}
             </g>
           );
         })}
+        {/* A sibling, not a child, of the node: a button cannot hold another. The keyboard has Delete, and the tray a button each. */}
+        {focus && leaving !== focus && (() => {
+          const [x, y] = pos.get(focus)!;
+          const off = (node + 3) * Math.SQRT1_2;
+          return (
+            <g key={focus} className="mw-cut" transform={`translate(${x + off},${y - off})`} onClick={() => void askRemove(focus, onRemove)} aria-hidden="true">
+              <title>Remove {displayName(focus)}</title>
+              <circle r={11} />
+              <path d="M-3.5,-3.5 3.5,3.5M3.5,-3.5 -3.5,3.5" />
+            </g>
+          );
+        })()}
         <g className="mw-center" transform={`translate(${c},${c})`}>
           {focus ? (
             <>
@@ -189,12 +225,12 @@ export function MetaWeb({
                 <tspan className="is-win">{counts!.wins}W</tspan>
                 <tspan dx="10" className="is-loss">{counts!.losses}L</tspan>
               </text>
-              <text textAnchor="middle" y={32} className="mw-center-hint">#{refs.indexOf(focus) + 1} · tap to open</text>
+              <text textAnchor="middle" y={32} className="mw-center-hint">{tag(focus)} · tap to open</text>
             </>
           ) : (
             <>
               <text textAnchor="middle" y={-4} className="mw-center-name">Counter web</text>
-              <text textAnchor="middle" y={18} className="mw-center-hint">arrow = hardest counter</text>
+              <text textAnchor="middle" y={18} className="mw-center-hint">{refs.length ? 'arrow = hardest counter' : 'empty: add a Pokémon above'}</text>
             </>
           )}
         </g>

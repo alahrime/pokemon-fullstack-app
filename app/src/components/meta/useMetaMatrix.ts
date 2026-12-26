@@ -4,7 +4,7 @@ import type { LeagueId } from '../../lib/types';
 
 /** Time one slice may hold the main thread before yielding to input and paint. */
 const SLICE_MS = 12;
-/** How often progress is reported. A report redraws the whole matrix, up to 40,000 cells, so not on every slice. */
+/** How often progress is reported. A report redraws the whole counter web, so not on every slice. */
 const REPORT_MS = 120;
 
 /**
@@ -14,8 +14,8 @@ const REPORT_MS = 120;
  * milliseconds, which is too long to block the first paint of the page a
  * visitor lands on. So the cards render at once from the rankings, and the
  * matchup readouts fill in as the slices land. Results live in lib/meta's
- * cache, so a league visited once is instant afterwards and the dossier, the
- * matrix and the web all read the same cells.
+ * cache, so a league visited once is instant afterwards and the dossier
+ * and the web both read the same cells.
  */
 export function useMetaMatrix(lg: LeagueId, rows: readonly string[], cols: readonly string[]) {
   const key = `${lg}|${rows.join(',')}|${cols.join(',')}`;

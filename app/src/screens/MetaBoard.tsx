@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { useAppState } from '../state/AppState';
 import { LEAGUE_BY_ID, parseRef, ratedFastIdx, speciesOf } from '../lib/data';
 import { defaultSpreadFor } from '../lib/engine';
@@ -6,22 +6,21 @@ import { CATEGORIES, type CategoryId } from '../lib/scenarios';
 import { META_N, metaField, metaRows, pairRatings, hasPair, ratingAt, typeShare, type ShieldView } from '../lib/meta';
 import { ENGINE_REV } from '../lib/rankings';
 import { typeIconUrl } from '../lib/pokemonTypes';
-import { CardsIcon, GridIcon, RoleIcon, WebIcon } from '../components/Icons';
+import { CardsIcon, RoleIcon, WebIcon } from '../components/Icons';
 import { SegButton, SegGroup } from '../components/Seg';
 import { MetaCard } from '../components/meta/MetaCard';
 import { MetaDossier } from '../components/meta/MetaDossier';
-import { FieldSize } from '../components/meta/FieldSize';
-import { MetaMatrix } from '../components/meta/MetaMatrix';
 import { MetaWeb } from '../components/meta/MetaWeb';
+import { WebConsole } from '../components/meta/WebConsole';
 import { MegaSeg } from '../components/MegaSeg';
 import { ShieldSeg } from '../components/meta/ShieldSeg';
 import { TipLayer } from '../components/meta/TipLayer';
 import { useMetaMatrix } from '../components/meta/useMetaMatrix';
+import { useWebRoster } from '../components/meta/useWebRoster';
 
-type View = 'cards' | 'matrix' | 'web';
-const VIEWS: { id: View; label: string; Icon: typeof GridIcon; blurb: string }[] = [
+type View = 'cards' | 'web';
+const VIEWS: { id: View; label: string; Icon: typeof WebIcon; blurb: string }[] = [
   { id: 'cards', label: 'Cards', Icon: CardsIcon, blurb: 'The ranking as a deck of cards, best first' },
-  { id: 'matrix', label: 'Matrix', Icon: GridIcon, blurb: 'The head of the meta fought against itself' },
   { id: 'web', label: 'Counter web', Icon: WebIcon, blurb: 'Who answers whom: each Pokémon joined to its hardest counter' },
 ];
 
@@ -51,9 +50,6 @@ function useDeckShape() {
   }, [grid]);
   return { ...shape, gridRef: setGrid };
 }
-/** How many the matrix and the web open with; the slider takes them from 5 to 200. */
-const GRAPH_N = 24;
-const GRAPH_MAX = 200;
 
 /**
  * The live rankings board — the bulk of the landing page.
@@ -69,9 +65,7 @@ export default function MetaBoard() {
   const [shields, setShields] = useState<ShieldView>('avg');
   /** Deals of whole rows on the table. */
   const [deals, setDeals] = useState(1);
-  const [size, setSize] = useState(GRAPH_N);
-  // The slider tracks the hand; the picture follows when it can.
-  const drawn = useDeferredValue(size);
+  const roster = useWebRoster(league, megas);
   const { cols, top, gridRef } = useDeckShape();
   /** The type under the pointer, lit in the makeup bar and its legend together. */
   const [hot, setHot] = useState<string | null>(null);
@@ -88,7 +82,7 @@ export default function MetaBoard() {
   const cards = useMemo(() => rows.slice(0, top + dealt), [rows, top, dealt]);
   const cardRefs = useMemo(() => cards.map((r) => r.ref), [cards]);
   const simRows = useMemo(() => [...new Set([...field, ...cardRefs])], [field, cardRefs]);
-  const graph = useMemo(() => metaField(league, drawn, megas), [league, drawn, megas]);
+  const graph = roster.refs;
   const cardsUp = view === 'cards';
   const sim = useMetaMatrix(league, cardsUp ? simRows : graph, cardsUp ? field : graph);
   const fought = cardsUp ? field.length : graph.length;
@@ -207,7 +201,7 @@ export default function MetaBoard() {
               key={s.type}
               className={`meta-share-seg${hot === s.type ? ' is-hot' : ''}`}
               style={{ flexGrow: s.share, ['--type' as string]: `var(--type-${s.type})` }}
-              data-tip={`type|${s.type}`}
+              data-tip={`share|${s.type}`}
               onPointerEnter={() => setHot(s.type)}
             >
               {s.share > 0.045 && <img src={typeIconUrl(s.type)} alt="" />}
@@ -219,7 +213,7 @@ export default function MetaBoard() {
             <li
               key={s.type}
               className={`meta-share-key${hot === s.type ? ' is-hot' : ''}`}
-              data-tip={`type|${s.type}`}
+              data-tip={`share|${s.type}`}
               style={{ ['--type' as string]: `var(--type-${s.type})` }}
               onPointerEnter={() => setHot(s.type)}
             >
@@ -261,11 +255,14 @@ export default function MetaBoard() {
         </>
       )}
 
-      {!cardsUp && <FieldSize value={size} max={Math.min(GRAPH_MAX, metaRows(league, 'overall', megas).length)} onChange={setSize} />}
-      {view === 'matrix' && <MetaMatrix league={league} refs={graph} shields={shields} done={sim.done} onOpen={setOpen} />}
-      {view === 'web' && <MetaWeb league={league} refs={graph} shields={shields} done={sim.done} onOpen={setOpen} />}
+      {view === 'web' && (
+        <>
+          <WebConsole roster={roster} onOpen={setOpen} />
+          <MetaWeb league={league} refs={graph} shields={shields} done={sim.done} onOpen={setOpen} rank={roster.rank} fresh={roster.fresh} leaving={roster.leaving} onRemove={roster.remove} />
+        </>
+      )}
 
-      <TipLayer league={league} field={field} megas={megas} />
+      <TipLayer league={league} field={field} shown={cardsUp ? cardRefs : graph} megas={megas} />
       {open && (
         <MetaDossier
           refId={open}

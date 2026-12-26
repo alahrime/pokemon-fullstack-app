@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { act, fireEvent, waitFor } from '@testing-library/react';
 import { renderApp } from '../../test/render';
@@ -6,10 +7,10 @@ import { LEAGUES, displayName, speciesOf } from '../../lib/data';
 import { summaryFor } from '../../lib/summary';
 import { buildDust, dustLabel, dustToLevel } from '../../lib/dust';
 import { dealtAfter } from '../MetaBoard';
-import { fitMatrix } from '../../components/meta/MetaMatrix';
+import { miniSize } from '../../components/meta/TipLayer';
 import { layoutWeb } from '../../components/meta/MetaWeb';
 import { defenceOf } from '../../components/meta/TypeFacts';
-import { keyMatchups, metaField, metaRows, META_N, pairRatings, ratingAt } from '../../lib/meta';
+import { keyMatchups, metaField, metaRows, META_N, pairRatings } from '../../lib/meta';
 
 /**
  * The landing page is the live meta: three league panels, then the chosen
@@ -135,33 +136,98 @@ describe('the live board', () => {
     expect(document.body.querySelector('.dossier')).toBeNull();
   });
 
-  it('draws the matrix and the counter web over the same cells', async () => {
+  const openWeb = async () => {
+    localStorage.clear();
     const { container } = renderApp(<LandingScreen />);
     const b = await board(container);
-    fireEvent.click([...b.querySelectorAll('.seg-btn')].find((x) => /Matrix/.test(x.textContent ?? ''))!);
-    await waitFor(() => expect(b.querySelector('.meta-sim.is-ready')).not.toBeNull(), { timeout: 15_000 });
-    const field = metaField('great');
-    const v = ratingAt(pairRatings('great', field[0], field[1]), 'avg');
-    // The cells are a canvas, so the readout is where a cell can be read: first press lands on 0,0, the next steps right.
-    const stage = b.querySelector('.mm-stage')!;
-    fireEvent.keyDown(stage, { key: 'ArrowRight' });
-    fireEvent.keyDown(stage, { key: 'ArrowRight' });
-    expect(b.querySelector('.mm-readout .mm-chip')!.textContent).toBe(String(v));
-    expect(b.querySelectorAll('.mm-heads.is-row .mm-head')).toHaveLength(24);
-
     fireEvent.click([...b.querySelectorAll('.seg-btn')].find((x) => /Counter web/.test(x.textContent ?? ''))!);
+    await waitFor(() => expect(b.querySelector('.meta-sim.is-ready')).not.toBeNull(), { timeout: 15_000 });
+    return b;
+  };
+  const names = (b: HTMLElement) => [...b.querySelectorAll('.mw-node')].map((n) => n.getAttribute('aria-label')!);
+  const dialog = () => waitFor(() => {
+    const d = document.body.querySelector<HTMLElement>('[role="alertdialog"]');
+    if (!d) throw new Error('no dialog');
+    return d;
+  });
+  const press = (d: HTMLElement, re: RegExp) => fireEvent.click([...d.querySelectorAll('button')].find((x) => re.test(x.textContent ?? ''))!);
+
+  it('offers cards and the counter web, and fills the web in from the ranking by slider or step', async () => {
+    const b = await openWeb();
+    expect([...b.querySelectorAll('[role="group"][aria-label="View"] .seg-btn')].map((x) => x.textContent)).toEqual(['Cards', 'Counter web']);
     expect(b.querySelectorAll('.mw-node')).toHaveLength(24);
     expect(b.querySelectorAll('.mw-edge.is-counter').length).toBeGreaterThan(0);
-
-    // The slider resizes both, by drag or by step, and stops at its ends.
     const slider = b.querySelector<HTMLInputElement>('.fz-range')!;
     expect(slider.max).toBe('200');
     fireEvent.change(slider, { target: { value: '8' } });
     await waitFor(() => expect(b.querySelectorAll('.mw-node')).toHaveLength(8));
     fireEvent.click(b.querySelector('[aria-label="Show 10 fewer"]')!);
-    await waitFor(() => expect(b.querySelectorAll('.mw-node')).toHaveLength(5));
+    await waitFor(() => expect(b.querySelectorAll('.mw-node')).toHaveLength(0));
     expect(b.querySelector<HTMLButtonElement>('[aria-label="Show 10 fewer"]')!.disabled).toBe(true);
+    expect(b.querySelector('.mw-center')!.textContent).toContain('empty');
   }, 20_000);
+
+  it('adds any legal pick from the search, at its own rank', async () => {
+    const b = await openWeb();
+    const pick = metaRows('great', 'overall')[150].ref;
+    const input = b.querySelector<HTMLInputElement>('.wc-search input')!;
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: displayName(pick) } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(names(b)).toContain(`#151 ${displayName(pick)}`));
+    expect(names(b)).toHaveLength(25);
+    expect(b.querySelector('.wc [role="status"]')!.textContent).toBe(`${displayName(pick)} added to the web`);
+    // Shrinking the ranking's share leaves the hand pick standing.
+    fireEvent.change(b.querySelector('.fz-range')!, { target: { value: '0' } });
+    await waitFor(() => expect(names(b)).toEqual([`#151 ${displayName(pick)}`]));
+  }, 20_000);
+
+  it('warns before taking one out, and only a yes does it', async () => {
+    const b = await openWeb();
+    const second = displayName(metaField('great')[1]);
+    const x = b.querySelector<HTMLElement>(`[aria-label="Remove ${second} from the web"]`)!;
+    fireEvent.click(x);
+    press(await dialog(), /Cancel/);
+    await waitFor(() => expect(document.body.querySelector('[role="alertdialog"]')).toBeNull());
+    expect(b.querySelectorAll('.mw-node')).toHaveLength(24);
+    fireEvent.click(x);
+    press(await dialog(), /^Remove/);
+    await waitFor(() => expect(names(b)).not.toContain(`#2 ${second}`));
+    expect(b.querySelectorAll('.mw-node')).toHaveLength(23);
+    // Those left keep their true ranks.
+    expect(names(b)[1]).toMatch(/^#3 /);
+
+    fireEvent.keyDown(b.querySelector('.mw-node')!, { key: 'Delete' });
+    press(await dialog(), /^Remove/);
+    await waitFor(() => expect(b.querySelectorAll('.mw-node')).toHaveLength(22));
+
+    fireEvent.click([...b.querySelectorAll('.wc-actions .btn')].find((e) => e.textContent === 'Clear all')!);
+    press(await dialog(), /^Clear/);
+    await waitFor(() => expect(b.querySelectorAll('.mw-node')).toHaveLength(0));
+    fireEvent.click([...b.querySelectorAll('.wc-actions .btn')].find((e) => e.textContent === 'Reset')!);
+    press(await dialog(), /^Reset/);
+    await waitFor(() => expect(b.querySelectorAll('.mw-node')).toHaveLength(24));
+  }, 20_000);
+
+  it('previews who is a type from the makeup bar, growing as more cards are dealt', async () => {
+    const { container } = renderApp(<LandingScreen />);
+    const b = await board(container);
+    const seg = b.querySelector<HTMLElement>('.meta-share-seg')!;
+    const type = seg.dataset.tip!.split('|')[1];
+    const check = () => {
+      fireEvent.pointerOver(seg);
+      const tip = document.body.querySelector('[role="tooltip"]')!;
+      const n = [...b.querySelectorAll('.mc')].filter((c) => speciesOf(c.getAttribute('data-ref')!)!.types.includes(type)).length;
+      expect(tip.querySelectorAll('.tip-mons img')).toHaveLength(n);
+      expect(tip.textContent).not.toContain('Weak to');
+      fireEvent.keyDown(window, { key: 'Escape' });
+      return n;
+    };
+    const before = check();
+    fireEvent.click([...b.querySelectorAll('.meta-more .btn')].find((x) => /Deal/.test(x.textContent ?? ''))!);
+    expect(check()).toBeGreaterThan(before);
+    expect(miniSize(100)).toBeLessThan(miniSize(5));
+  });
 });
 
 describe('pair ratings', () => {
@@ -185,10 +251,10 @@ it.each([5, 24, 33, 73, 121, 200])('lays %i nodes out on the web without two tou
   expect(near).toBeGreaterThan(node * 2);
 });
 
-it('fits all 200 across a desktop, and scrolls on touch rather than shrink past a fingertip', () => {
-  for (const w of [1392, 1857]) { const f = fitMatrix(w, 200, false); expect(f.head + f.cell * 200).toBeLessThanOrEqual(w); }
-  expect(fitMatrix(1857, 24, false)).toMatchObject({ cell: 56, tiers: 1 });
-  expect(fitMatrix(340, 200, true).cell).toBe(20);
+it('stacks the hero, whose search hangs over the board, above the sticky deck and under the nav', () => {
+  const z = (file: string, rule: string) => Number(new RegExp(`\\n\\${rule} \\{[^}]*?z-index: (\\d+)`).exec(readFileSync(`src/styles/${file}`, 'utf8'))![1]);
+  expect(z('components.css', '.landing-hero')).toBeGreaterThan(z('meta.css', '.meta-controls'));
+  expect(z('components.css', '.landing-hero')).toBeLessThan(z('components.css', '.nav'));
 });
 
 it('deals about 30 at a time in whole rows, and ends with every card down', () => {

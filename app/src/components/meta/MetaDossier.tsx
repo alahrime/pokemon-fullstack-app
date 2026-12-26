@@ -152,7 +152,7 @@ export function MetaDossier({
               <Sprite sprite={sp.sprite} dex={sp.dex} size={120} shadow={shadow} sparkle />
             </span>
             <div className="min-w-0">
-              <div className="hud-label">Overall #{overall.rank} · {overall.score}</div>
+              <div className="hud-label">{overall.score > 0 ? `Overall #${overall.rank} · ${overall.score}` : 'Not ranked in this league'}</div>
               <h2 id="dossier-title" className="dossier-name">{displayName(refId)}</h2>
               <div className="flex gap-1 flex-wrap">{sp.types.map((t) => <TypeBadge key={t} type={t} />)}</div>
               <div className="numeric dossier-roll">

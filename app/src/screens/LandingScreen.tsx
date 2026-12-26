@@ -4,7 +4,7 @@ import { SpeciesSearch } from '../components/SpeciesSearch';
 import { Sprite } from '../components/Sprite';
 import { LeagueEmblem } from '../components/LeagueEmblem';
 import { LoadingPanel } from '../components/Hud';
-import { LEAGUES, ROSTER, parseRef, speciesOf } from '../lib/data';
+import { LEAGUES, parseRef, speciesOf } from '../lib/data';
 import { summaryFor } from '../lib/summary';
 import { lazyChunk } from '../lib/lazyChunk';
 import type { LeagueId } from '../lib/types';
@@ -13,11 +13,11 @@ import type { LeagueId } from '../lib/types';
  * The way in: the live meta, not a splash.
  *
  * Someone arriving wants to know what is strong right now, in the league they
- * play. So the first screen is that — the three leagues as panels, each with its
- * current top three standing in it, and beneath them the chosen league's
- * ranking dealt out as cards, with the matchups between them simulated live.
- * Search stays one glance away in the hero for anyone who already has a
- * Pokémon in mind; every other screen is in the nav's launcher.
+ * play. So the first screen is the ranking itself: everything above the cards is
+ * kept to three slim rows (league and search, how to read the board, what the
+ * meta is made of) so two or three rows of cards are up before any scrolling.
+ * Search stays in the top row for anyone who already has a Pokémon in mind;
+ * every other screen is in the nav's launcher.
  *
  * The hero renders from summary.json alone (a few hundred bytes); the board is
  * its own chunk because it reads rankings.json, which must stay out of the
@@ -44,7 +44,7 @@ function LeaguePanel({ id, active, onPick }: { id: LeagueId; active: boolean; on
       }}
     >
       <span className="lg-panel-head">
-        <LeagueEmblem league={id} size={40} />
+        <LeagueEmblem league={id} size={30} />
         <span className="lg-panel-text">
           <span className="lg-panel-name">{SHORT[id]}</span>
           <span className="numeric lg-panel-cap">{CAPS[id]}</span>
@@ -56,7 +56,7 @@ function LeaguePanel({ id, active, onPick }: { id: LeagueId; active: boolean; on
           if (!sp) return null;
           return (
             <span key={ref} className={`lg-panel-mon is-p${i + 1}`} style={{ ['--t1' as string]: `var(--type-${sp.types[0]})` }}>
-              <Sprite sprite={sp.sprite} dex={sp.dex} size={i === 0 ? 84 : 64} shadow={parseRef(ref).shadow} />
+              <Sprite sprite={sp.sprite} dex={sp.dex} size={i === 0 ? 42 : 32} shadow={parseRef(ref).shadow} />
               <span className="numeric lg-panel-pos">{i + 1}</span>
             </span>
           );
@@ -68,7 +68,6 @@ function LeaguePanel({ id, active, onPick }: { id: LeagueId; active: boolean; on
 
 export function LandingScreen() {
   const { state, patch } = useAppState();
-  const summary = summaryFor(state.league);
 
   return (
     <div className="landing">
@@ -77,22 +76,15 @@ export function LandingScreen() {
           <div className="landing-hero-glow" />
         </div>
         <div className="landing-hero-inner">
-          <div className="landing-hero-copy">
-            <p className="hud-label landing-kicker">
-              <span className="landing-live-dot" aria-hidden="true" /> Live meta · Pokémon GO PvP · engine rev {summary.engineRev}
-            </p>
-            <h1 className="landing-title">
-              What wins in{' '}
-              <span className="landing-title-accent">{SHORT[state.league]}</span>
-              <span className="landing-title-tail">right now.</span>
-            </h1>
-            <p className="landing-sub text-muted">
-              Every league-legal form, ranked by PvPoke's method on {ROSTER.length.toLocaleString()} simulated builds —
-              and the head of the meta fought against itself, so you see who it beats, who beats it, and why.
-            </p>
+          <h1 className="landing-title">
+            What wins in <span className="landing-title-accent">{SHORT[state.league]}</span> right now
+          </h1>
+          <div className="lg-panels" role="group" aria-label="League">
+            {LEAGUES.map((l) => (
+              <LeaguePanel key={l.id} id={l.id} active={state.league === l.id} onPick={() => patch(leaguePatch(l.id, null))} />
+            ))}
           </div>
           <div className="landing-search">
-            <span className="hud-label">Have one in mind?</span>
             <SpeciesSearch
               id="landing-species"
               includeShowcase
@@ -103,12 +95,6 @@ export function LandingScreen() {
               startEmpty
             />
           </div>
-        </div>
-
-        <div className="lg-panels" role="group" aria-label="League">
-          {LEAGUES.map((l) => (
-            <LeaguePanel key={l.id} id={l.id} active={state.league === l.id} onPick={() => patch(leaguePatch(l.id, null))} />
-          ))}
         </div>
       </section>
 

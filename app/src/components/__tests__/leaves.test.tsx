@@ -25,6 +25,12 @@ describe('sprite sources', () => {
     expect(spriteUrl('mewtwo-armored', true)).toBe(spriteUrl('mewtwo-armored'));
   });
 
+  it('draws Mega Clefable from the GO assets, shiny included', () => {
+    const { sprite } = SPECIES_BY_ID.get('clefable_mega')!;
+    expect(spriteUrl(sprite)).toContain('/pm36.fMEGA.icon.png');
+    expect(spriteUrl(sprite, true)).toContain('/pm36.fMEGA.s.icon.png');
+  });
+
   it('steps to the fallback art, then to the dex number, when the sources fail', () => {
     const { container } = renderApp(<Sprite sprite="azumarill" dex={184} size={30} />);
     const first = (container.querySelector('img') as HTMLImageElement).src;

@@ -16,7 +16,7 @@ export interface AppStateShape {
   cup: string | null;
   /** Rank Megas and Primals too, on the landing board and Rankings. */
   megas: boolean;
-  /** The nav search's text on the landing page, which filters the cards. */
+  /** The landing board's filter text. */
   deckQuery: string;
   /** Ref, may carry a `_shadow` suffix. */
   species: string;

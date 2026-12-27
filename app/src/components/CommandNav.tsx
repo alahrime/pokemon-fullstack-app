@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom';
 import { leaguePatch, useAppState, type Screen } from '../state/AppState';
 import { SECTIONS, SCREEN_DEFS, railIdOf, railScreens, sectionOf, type ScreenDef, type SectionDef } from '../lib/screens';
 import type { Badges } from '../lib/badges';
-import { DeckSearch } from './DeckSearch';
 import { LeagueTabs } from './LeagueTabs';
+import { SpeciesSearch } from './SpeciesSearch';
 import { NotificationBell } from './NotificationBell';
 import { ThemeMenu } from './ThemeMenu';
 import { ShinyStar } from './ShinyStar';
@@ -252,7 +252,18 @@ export function CommandNav({ badges }: { badges: Badges }) {
           <span className="cmd-launch-label">Jump to…</span>
           <kbd className="cmd-launch-kbd">{isMac ? '⌘' : 'Ctrl'} K</kbd>
         </button>
-        {state.screen === 'landing' && <DeckSearch />}
+        {/* Home only: the screens that read a species carry their own picker. */}
+        {state.screen === 'landing' && (
+          <SpeciesSearch
+            id="nav-species"
+            className="nav-search"
+            value={state.species}
+            onChange={(id) => patch({ species: id, moveIdx: 0, chargeIds: [], screen: 'report' })}
+            placeholder="Search any Pokémon…"
+            includeShowcase
+            startEmpty
+          />
+        )}
         <div className="nav-right">
           {leagues}
           <button

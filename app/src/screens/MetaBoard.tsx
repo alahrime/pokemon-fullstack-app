@@ -12,8 +12,8 @@ import { MetaCard } from '../components/meta/MetaCard';
 import { MetaDossier } from '../components/meta/MetaDossier';
 import { MetaWeb } from '../components/meta/MetaWeb';
 import { WebConsole } from '../components/meta/WebConsole';
+import { DeckSearch } from '../components/DeckSearch';
 import { MegaSeg } from '../components/MegaSeg';
-import { ShieldSeg } from '../components/meta/ShieldSeg';
 import { TipLayer } from '../components/meta/TipLayer';
 import { useMetaMatrix } from '../components/meta/useMetaMatrix';
 import { useWebRoster } from '../components/meta/useWebRoster';
@@ -62,6 +62,7 @@ export default function MetaBoard() {
   const { league, megas, deckQuery } = state;
   const [cat, setCat] = useState<CategoryId>('overall');
   const [view, setView] = useState<View>('cards');
+  /** The open dossier's shield view, kept while walking from one Pokémon to the next. The board itself reads the average. */
   const [shields, setShields] = useState<ShieldView>('avg');
   /** Deals of whole rows on the table. */
   const [deals, setDeals] = useState(1);
@@ -74,7 +75,7 @@ export default function MetaBoard() {
   const open = opened?.league === league ? opened.ref : null;
   const setOpen = useCallback((ref: string | null) => setOpened(ref ? { league, ref } : null), [league]);
 
-  /** The nav search's text, once typing has paused. */
+  /** The filter's text, once typing has paused. */
   const [query, setQuery] = useState(deckQuery.trim());
   useEffect(() => {
     const id = setTimeout(() => {
@@ -118,14 +119,14 @@ export default function MetaBoard() {
     for (const f of field) {
       if (f === ref) continue;
       if (!hasPair(league, ref, f)) return null;
-      const v = ratingAt(pairRatings(league, ref, f), shields);
+      const v = ratingAt(pairRatings(league, ref, f), 'avg');
       of++;
       if (v > 500) wins++;
       else if (v < 500) losses++;
     }
     return { wins, losses, of };
     }
-  }, [cardRefs, field, league, shields, sim.done]);
+  }, [cardRefs, field, league, sim.done]);
 
   const report = useCallback(
     (ref: string) => {
@@ -179,14 +180,11 @@ export default function MetaBoard() {
             ))}
           </SegGroup>
         </div>
-        <div className="meta-control">
-          <span className="hud-label" aria-hidden="true">Shields</span>
-          <ShieldSeg value={shields} onChange={setShields} />
-        </div>
-        <div className="meta-control">
+        <div className="meta-control is-megas">
           <span className="hud-label" aria-hidden="true">Megas</span>
-          <MegaSeg className="seg-lit" />
+          <MegaSeg className="seg-lit" compact />
         </div>
+        <DeckSearch />
       </div>
 
       {/* What the head of the format is made of, weighted toward the top. One pill a type, as wide as its share. */}
@@ -264,7 +262,7 @@ export default function MetaBoard() {
       {view === 'web' && (
         <>
           <WebConsole roster={roster} onOpen={setOpen} />
-          <MetaWeb league={league} refs={graph} shields={shields} done={sim.done} onOpen={setOpen} rank={roster.rank} fresh={roster.fresh} leaving={roster.leaving} onRemove={roster.remove} />
+          <MetaWeb league={league} refs={graph} shields="avg" done={sim.done} onOpen={setOpen} rank={roster.rank} fresh={roster.fresh} leaving={roster.leaving} onRemove={roster.remove} />
         </>
       )}
 

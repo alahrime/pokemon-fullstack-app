@@ -9,8 +9,8 @@ import { lazyChunk } from '../lib/lazyChunk';
  *
  * Someone arriving wants to know what is strong right now, in the league they
  * play, so the board starts straight under the nav and the cards are up before
- * any scrolling. The league tabs and the search that filters the cards
- * (`DeckSearch`) are both in the nav; nothing goes between it and the board.
+ * any scrolling. The league tabs and the search for any Pokémon are in the nav,
+ * and the card filter is in the board's own control row.
  *
  * The board is its own chunk because it reads rankings.json, which must stay
  * out of the entry chunk.

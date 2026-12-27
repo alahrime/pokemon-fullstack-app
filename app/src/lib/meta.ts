@@ -2,7 +2,8 @@ import { CATEGORIES, type CategoryId } from './scenarios';
 import { DEFAULT_TIER, rankingsFor, type RankRow } from './rankings';
 import { duel, type Ratings } from './matchupMatrix';
 import { monFor } from './monFor';
-import { isSimulated } from './data';
+import { SPECIES, displayName, isSimulated, parseRef, speciesOf } from './data';
+import { compileQuery, isStructured } from './query';
 import type { LeagueId } from './types';
 
 /**
@@ -26,6 +27,33 @@ export const ROLE_IDS: readonly CategoryId[] = ['leads', 'switches', 'chargers',
 
 export function metaRows(lg: LeagueId, cat: CategoryId, megas = false): RankRow[] {
   return rankingsFor(lg, DEFAULT_TIER(lg), cat, megas).filter((r) => isSimulated(r.ref));
+}
+
+export interface RankedRow extends RankRow {
+  /** 1-based position in the whole ranking, which a filter does not change. */
+  rank: number;
+}
+
+/**
+ * The rows a search leaves, in ranking order and at their true ranks.
+ *
+ * The roster's query language, asked of a card rather than of a species: a
+ * Shadow is its own card, so `shadow` finds the Shadows, not every species that
+ * has one. A plain name matches word by word, because the game says "Mega
+ * Falinks" where the data says "Falinks (Mega)".
+ */
+export function searchRows(rows: readonly RankRow[], query: string): RankedRow[] {
+  const ranked = rows.map((r, i) => ({ ...r, rank: i + 1 }));
+  const term = compileQuery(query, SPECIES);
+  if (!term) return ranked;
+  const words = isStructured(query) ? [] : query.trim().toLowerCase().split(/\s+/);
+  return ranked.filter(({ ref }) => {
+    const sp = speciesOf(ref);
+    if (!sp) return false;
+    const name = displayName(ref);
+    if (words.length > 1 && words.every((w) => name.toLowerCase().includes(w))) return true;
+    return term({ ...sp, name, shadowEligible: parseRef(ref).shadow });
+  });
 }
 
 /** The top `META_N` by Overall: the field key wins, losses, the matrix and the web are all measured over. */

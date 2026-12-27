@@ -40,6 +40,6 @@ describe('the command bar', () => {
     fireEvent.click(container.querySelector('.cmd-launch')!);
     fireEvent.keyDown(document.body.querySelector('.launcher-input')!, { key: 'Escape' });
     expect(document.body.querySelector('.launcher')).toBeNull();
-    expect(container.querySelector('.lg-panels')).toBeTruthy();
+    expect(container.querySelector('.landing-board-wrap')).toBeTruthy();
   });
 });

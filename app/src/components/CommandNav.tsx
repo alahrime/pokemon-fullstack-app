@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { leaguePatch, useAppState, type Screen } from '../state/AppState';
 import { SECTIONS, SCREEN_DEFS, railIdOf, railScreens, sectionOf, type ScreenDef, type SectionDef } from '../lib/screens';
 import type { Badges } from '../lib/badges';
+import { DeckSearch } from './DeckSearch';
 import { LeagueTabs } from './LeagueTabs';
 import { NotificationBell } from './NotificationBell';
 import { ThemeMenu } from './ThemeMenu';
@@ -166,7 +167,7 @@ function Launcher({ screen, badges, onGo, onClose }: { screen: Screen; badges: B
  */
 /** `badges` comes from the shell, which already holds the one live subscription they need. */
 export function CommandNav({ badges }: { badges: Badges }) {
-  const { state, set, patch } = useAppState();
+  const { state, patch } = useAppState();
   const current = sectionOf(state.screen);
   const [hot, setHot] = useState<SectionDef['id'] | null>(null);
   const [launch, setLaunch] = useState(false);
@@ -206,11 +207,11 @@ export function CommandNav({ badges }: { badges: Badges }) {
       <div className="nav-slim">{leagues}</div>
       <div
         ref={bar}
-        className={`nav cmd-nav flex-wrap ${hot ? 'is-open' : ''}`}
+        className={`nav cmd-nav flex-wrap ${hot ? 'is-open' : ''}${state.screen === 'landing' ? ' has-search' : ''}`}
         style={{ ['--section-hue' as string]: current?.hue ?? 'var(--color-accent)' }}
         onBlur={onBlur}
       >
-        <button className="nav-brand" onClick={() => set('screen', 'landing')} title="Live rankings — the start">
+        <button className="nav-brand" onClick={() => patch({ screen: 'landing', deckQuery: '' })} title="Live rankings — the start">
           <span className="nav-brand-mark" aria-hidden="true" />
           PARAGON<span className="text-(--color-accent)">/</span>IV
         </button>
@@ -251,6 +252,7 @@ export function CommandNav({ badges }: { badges: Badges }) {
           <span className="cmd-launch-label">Jump to…</span>
           <kbd className="cmd-launch-kbd">{isMac ? '⌘' : 'Ctrl'} K</kbd>
         </button>
+        {state.screen === 'landing' && <DeckSearch />}
         <div className="nav-right">
           {leagues}
           <button

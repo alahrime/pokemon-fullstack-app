@@ -26,7 +26,7 @@ describe('App shell', () => {
     window.location.hash = '#/nope';
     const before = history.length;
     const { container } = renderApp(<App />);
-    expect(container.querySelector('.lg-panels')).toBeTruthy();
+    expect(container.querySelector('.landing-board-wrap')).toBeTruthy();
     await waitFor(() => expect(window.location.hash).toBe('#/'));
     expect(history.length).toBe(before);
   });
@@ -55,10 +55,10 @@ describe('App shell', () => {
     expect(window.location.hash).toBe('#/play/tournaments');
   });
 
-  it('starts on the landing page, where the search is the page', () => {
+  it('starts on the landing page, with its search in the nav', () => {
     const { container } = renderApp(<App />);
-    expect(container.querySelector('.nav-search, #nav-species')).toBeFalsy();
-    expect(container.querySelector('.lg-panels')).toBeTruthy();
+    expect(container.querySelector('.cmd-nav .nav-search')).toBeTruthy();
+    expect(container.querySelector('.landing-board-wrap')).toBeTruthy();
   });
 
   it('moves between screens from the nav', async () => {
@@ -108,7 +108,7 @@ describe('App shell', () => {
     goTo(container, 'Battle');
     await waitFor(() => expect(container.querySelectorAll('.bt-side').length).toBe(2));
     fireEvent.click(container.querySelector('.nav-brand')!);
-    await waitFor(() => expect(container.querySelector('.lg-panels')).toBeTruthy());
+    await waitFor(() => expect(container.querySelector('.landing-board-wrap')).toBeTruthy());
   });
 });
 

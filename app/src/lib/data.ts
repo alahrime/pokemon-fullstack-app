@@ -361,7 +361,14 @@ const GO_MEGAS: [slug: string, file: string][] = [
   ['greninja-mega', 'pm658.fMEGA'], ['malamar-mega', 'pm687.fMEGA'],
 ];
 
+// Mega Clefable's GO icon has not reached PokeMiners yet; this is the contributor fork its updates are merged from,
+// pinned to a commit because a fork's master can move. Once PokeMiners has pm36.fMEGA, move it into GO_MEGAS.
+const goAssetFork = (file: string) =>
+  `https://raw.githubusercontent.com/JabLuszko/pogo_assets/5c766bbd23cb38ea5f933074796681471b55829f/Images/Pokemon%20-%20256x256/Addressable%20Assets/${file}.icon.png`;
+
 const GO_ONLY_SPRITES: Record<string, string> = {
+  'clefable-mega': goAssetFork('pm36.fMEGA'),
+  'clefable-mega:shiny': goAssetFork('pm36.fMEGA.s'),
   ...Object.fromEntries(GO_MEGAS.flatMap(([slug, file]) => [[slug, goAsset256(file)], [`${slug}:shiny`, goAsset256(`${file}.s`)]])),
   'mewtwo-armored':
     'https://raw.githubusercontent.com/PokeMiners/pogo_assets/master/Images/Pokemon/Addressable%20Assets/pm150.fA.icon.png',

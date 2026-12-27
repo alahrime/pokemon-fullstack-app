@@ -1,9 +1,9 @@
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useAppState } from '../state/AppState';
 import { LEAGUE_BY_ID, parseRef, ratedFastIdx, speciesOf } from '../lib/data';
 import { defaultSpreadFor } from '../lib/engine';
 import { CATEGORIES, type CategoryId } from '../lib/scenarios';
-import { META_N, metaField, metaRows, pairRatings, hasPair, ratingAt, typeShare, type ShieldView } from '../lib/meta';
+import { META_N, metaField, metaRows, pairRatings, hasPair, ratingAt, searchRows, typeShare, type ShieldView } from '../lib/meta';
 import { ENGINE_REV } from '../lib/rankings';
 import { typeIconUrl } from '../lib/pokemonTypes';
 import { CardsIcon, RoleIcon, WebIcon } from '../components/Icons';
@@ -31,6 +31,9 @@ const VIEWS: { id: View; label: string; Icon: typeof WebIcon; blurb: string }[] 
  */
 export const dealtAfter = (deals: number, cols: number, left: number) => Math.min(left, deals * cols * Math.ceil(30 / cols));
 
+/** Typing settles before the deck is re-dealt: each deal can start a run of simulated battles. */
+const SEARCH_MS = 120;
+
 /** How many cards the grid lays side by side. Read off the layout, so the CSS stays the only place a card's width is written. */
 function useDeckCols() {
   const [grid, setGrid] = useState<HTMLElement | null>(null);
@@ -52,11 +55,11 @@ function useDeckCols() {
  * The live rankings board — the bulk of the landing page.
  *
  * Lazily loaded on its own: it reads rankings.json through lib/meta, and the
- * entry chunk (which the landing hero is in) must not carry that artefact.
+ * entry chunk must not carry that artefact.
  */
 export default function MetaBoard() {
   const { state, patch } = useAppState();
-  const { league, megas } = state;
+  const { league, megas, deckQuery } = state;
   const [cat, setCat] = useState<CategoryId>('overall');
   const [view, setView] = useState<View>('cards');
   const [shields, setShields] = useState<ShieldView>('avg');
@@ -71,7 +74,27 @@ export default function MetaBoard() {
   const open = opened?.league === league ? opened.ref : null;
   const setOpen = useCallback((ref: string | null) => setOpened(ref ? { league, ref } : null), [league]);
 
-  const rows = useMemo(() => metaRows(league, cat, megas), [league, cat, megas]);
+  /** The nav search's text, once typing has paused. */
+  const [query, setQuery] = useState(deckQuery.trim());
+  useEffect(() => {
+    const id = setTimeout(() => {
+      const q = deckQuery.trim();
+      if (q === query) return;
+      setQuery(q);
+      setDeals(1);
+      // A search is for cards, so it brings them back from the web.
+      if (q) setView('cards');
+    }, SEARCH_MS);
+    return () => clearTimeout(id);
+  }, [deckQuery, query]);
+
+  const all = useMemo(() => metaRows(league, cat, megas), [league, cat, megas]);
+  const rows = useMemo(() => searchRows(all, query), [all, query]);
+  /** Matches the Megas switch is hiding, offered only when there is nothing else to show. */
+  const hiddenMegas = useMemo(
+    () => (rows.length || megas ? 0 : searchRows(metaRows(league, cat, true), query).length),
+    [rows, megas, league, cat, query],
+  );
   const field = useMemo(() => metaField(league, META_N, megas), [league, megas]);
   const dealt = dealtAfter(deals, cols, rows.length);
   const next = dealtAfter(deals + 1, cols, rows.length) - dealt;
@@ -201,15 +224,30 @@ export default function MetaBoard() {
         </div>
       </div>
 
+      <span role="status" className="sr-only">
+        {query && `${rows.length.toLocaleString()} ${rows.length === 1 ? 'card matches' : 'cards match'} ${query}`}
+      </span>
+
       {view === 'cards' && (
         <>
           <ol className="meta-grid" ref={gridRef} key={`${league}-${cat}`}>
             {cards.map((r, i) => (
               <li key={r.ref} style={{ ['--i' as string]: Math.min(i % (cols * Math.ceil(30 / cols)), 20) }}>
-                <MetaCard refId={r.ref} league={league} rank={i + 1} score={r.score} cat={cat} megas={megas} record={records.get(r.ref) ?? null} selected={open === r.ref} onOpen={setOpen} />
+                <MetaCard refId={r.ref} league={league} rank={r.rank} score={r.score} cat={cat} megas={megas} record={records.get(r.ref) ?? null} selected={open === r.ref} onOpen={setOpen} />
               </li>
             ))}
           </ol>
+          {rows.length === 0 && (
+            <div className="meta-none">
+              <p>No card matches “{query}”.</p>
+              {hiddenMegas > 0 && (
+                <button type="button" className="btn btn-primary" onClick={() => patch({ megas: true })}>
+                  Include Megas ({hiddenMegas})
+                </button>
+              )}
+              <button type="button" className="btn btn-secondary" onClick={() => patch({ deckQuery: '' })}>Clear search</button>
+            </div>
+          )}
           <div className="meta-more">
             {next > 0 && (
               <button type="button" className="btn btn-primary" onClick={() => setDeals((n) => n + 1)} title={`${cards.length.toLocaleString()} of ${rows.length.toLocaleString()} on the table`}>
@@ -217,7 +255,7 @@ export default function MetaBoard() {
               </button>
             )}
             <button type="button" className="btn btn-secondary" onClick={() => patch({ screen: 'rankings' })}>
-              All {rows.length.toLocaleString()} ranked in {lg.name} →
+              All {all.length.toLocaleString()} ranked in {lg.name} →
             </button>
           </div>
         </>

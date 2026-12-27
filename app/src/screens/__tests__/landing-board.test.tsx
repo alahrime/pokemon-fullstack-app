@@ -1,19 +1,18 @@
-import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { act, fireEvent, waitFor } from '@testing-library/react';
 import { renderApp } from '../../test/render';
 import { LandingScreen } from '../LandingScreen';
-import { LEAGUES, displayName, speciesOf } from '../../lib/data';
-import { summaryFor } from '../../lib/summary';
+import App from '../../App';
+import { displayName, parseRef, speciesOf } from '../../lib/data';
 import { buildDust, dustLabel, dustToLevel } from '../../lib/dust';
 import { dealtAfter } from '../MetaBoard';
 import { miniSize } from '../../components/meta/TipLayer';
 import { layoutWeb } from '../../components/meta/MetaWeb';
 import { defenceOf } from '../../components/meta/TypeFacts';
-import { keyMatchups, metaField, metaRows, META_N, pairRatings } from '../../lib/meta';
+import { keyMatchups, metaField, metaRows, META_N, pairRatings, searchRows } from '../../lib/meta';
 
 /**
- * The landing page is the live meta: three league panels, then the chosen
+ * The landing page is the live meta: the chosen
  * league's ranking dealt as cards, with the head of the meta fought against
  * itself. jsdom lays nothing out, so these are structural; the look was
  * checked in the browser.
@@ -25,16 +24,60 @@ const board = async (c: HTMLElement) => waitFor(() => {
   return b as HTMLElement;
 }, { timeout: 10_000 });
 
-describe('league panels', () => {
-  it('offer every league, each holding its own current top three', () => {
-    const { container } = renderApp(<LandingScreen />);
-    const panels = [...container.querySelectorAll('.lg-panel')];
-    expect(panels.map((p) => p.getAttribute('data-league'))).toEqual(LEAGUES.map((l) => l.id));
-    for (const p of panels) {
-      const id = p.getAttribute('data-league') as (typeof LEAGUES)[number]['id'];
-      expect(p.querySelectorAll('.lg-panel-mon')).toHaveLength(Math.min(3, summaryFor(id).featured.length));
-    }
+describe('the nav search', () => {
+  const home = async () => {
+    window.location.hash = '#/';
+    const { container } = renderApp(<App />);
+    const b = await board(container);
+    const input = container.querySelector<HTMLInputElement>('.cmd-nav .nav-search input')!;
+    const type = (value: string) => fireEvent.change(input, { target: { value } });
+    const refs = () => [...b.querySelectorAll('.mc')].map((m) => m.getAttribute('data-ref')!);
+    return { container, b, type, refs };
+  };
+
+  it('filters the cards, which keep their true ranks, and clearing brings the deck back', async () => {
+    const { container, b, type, refs } = await home();
+    const all = refs();
+    const at = 150;
+    const { ref } = metaRows('great', 'overall')[at];
+    type(displayName(ref));
+    await waitFor(() => expect(refs()).toContain(ref));
+    expect(refs().length).toBeLessThan(all.length);
+    expect(b.querySelector(`.mc[data-ref="${ref}"] .mc-rank`)!.textContent).toBe(`#${at + 1}`);
+    fireEvent.click(container.querySelector('[aria-label="Clear search"]')!);
+    await waitFor(() => expect(refs()).toEqual(all));
   });
+
+  it('brings the cards back from the counter web', async () => {
+    const { b, type, refs } = await home();
+    fireEvent.click([...b.querySelectorAll('.seg-btn')].find((x) => /Counter web/.test(x.textContent ?? ''))!);
+    expect(refs()).toHaveLength(0);
+    type('water');
+    await waitFor(() => expect(refs().length).toBeGreaterThan(0));
+    for (const r of refs()) expect(speciesOf(r)!.types).toContain('water');
+  });
+
+  it('says when nothing matches, and offers the Megas that would', async () => {
+    const { b, type, refs } = await home();
+    type('mega falinks');
+    await waitFor(() => expect(b.querySelector('.meta-none')).toBeTruthy());
+    fireEvent.click([...b.querySelectorAll('.meta-none .btn')].find((x) => /Include Megas/.test(x.textContent ?? ''))!);
+    await waitFor(() => expect(refs()).toEqual(['falinks_mega']));
+  });
+
+  it('is only on the page whose cards it filters', async () => {
+    const { container } = await home();
+    fireEvent.click(container.querySelector('.nav-section[data-section="play"]')!);
+    expect(container.querySelector('.nav-search')).toBeNull();
+  });
+});
+
+it('searches cards, not species: a Shadow is its own card', () => {
+  const rows = metaRows('great', 'overall');
+  const shadows = searchRows(rows, 'shadow');
+  expect(shadows.map((r) => r.ref)).toEqual(rows.filter((r) => parseRef(r.ref).shadow).map((r) => r.ref));
+  expect(searchRows(rows, '!shadow')).toHaveLength(rows.length - shadows.length);
+  expect(searchRows(rows, '  ')).toHaveLength(rows.length);
 });
 
 describe('the live board', () => {
@@ -248,12 +291,6 @@ it.each([5, 24, 33, 73, 121, 200])('lays %i nodes out on the web without two tou
   });
   expect(node).toBeGreaterThanOrEqual(12);
   expect(near).toBeGreaterThan(node * 2);
-});
-
-it('stacks the hero, whose search hangs over the board, above the sticky deck and under the nav', () => {
-  const z = (file: string, rule: string) => Number(new RegExp(`\\n\\${rule} \\{[^}]*?z-index: (\\d+)`).exec(readFileSync(`src/styles/${file}`, 'utf8'))![1]);
-  expect(z('components.css', '.landing-hero')).toBeGreaterThan(z('meta.css', '.meta-controls'));
-  expect(z('components.css', '.landing-hero')).toBeLessThan(z('components.css', '.nav'));
 });
 
 it('deals about 30 at a time in whole rows, and ends with every card down', () => {

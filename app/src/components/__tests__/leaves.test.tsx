@@ -31,6 +31,12 @@ describe('sprite sources', () => {
     expect(spriteUrl(sprite, true)).toContain('/pm36.fMEGA.s.icon.png');
   });
 
+  it.each([['falinks_mega', 'pm870'], ['chandelure_mega', 'pm609']])('draws %s from the GO assets, shiny included', (id, file) => {
+    const { sprite } = SPECIES_BY_ID.get(id)!;
+    expect(spriteUrl(sprite)).toContain(`/${file}.fMEGA.icon.png`);
+    expect(spriteUrl(sprite, true)).toContain(`/${file}.fMEGA.s.icon.png`);
+  });
+
   it('steps to the fallback art, then to the dex number, when the sources fail', () => {
     const { container } = renderApp(<Sprite sprite="azumarill" dex={184} size={30} />);
     const first = (container.querySelector('img') as HTMLImageElement).src;

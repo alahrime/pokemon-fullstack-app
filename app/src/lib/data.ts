@@ -357,8 +357,9 @@ const goAsset256 = (file: string) =>
 const GO_MEGAS: [slug: string, file: string][] = [
   ['raichu-mega-x', 'pm26.fMEGA_X'], ['raichu-mega-y', 'pm26.fMEGA_Y'], ['victreebel-mega', 'pm71.fMEGA'],
   ['starmie-mega', 'pm121.fMEGA'], ['dragonite-mega', 'pm149.fMEGA'], ['skarmory-mega', 'pm227.fMEGA'],
-  ['staraptor-mega', 'pm398.fMEGA'], ['chesnaught-mega', 'pm652.fMEGA'], ['delphox-mega', 'pm655.fMEGA'],
+  ['staraptor-mega', 'pm398.fMEGA'], ['chandelure-mega', 'pm609.fMEGA'], ['chesnaught-mega', 'pm652.fMEGA'], ['delphox-mega', 'pm655.fMEGA'],
   ['greninja-mega', 'pm658.fMEGA'], ['malamar-mega', 'pm687.fMEGA'],
+  ['falinks-mega', 'pm870.fMEGA'],
 ];
 
 // Mega Clefable's GO icon has not reached PokeMiners yet; this is the contributor fork its updates are merged from,

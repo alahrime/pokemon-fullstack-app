@@ -90,6 +90,29 @@
 }
 @media (max-width: 1180px) { .cmd-launch-label, .cmd-launch-kbd { display: none; } }
 
+/* The home page's card filter: the one thing in the bar that acts on the page
+   under it, so it takes whatever width the rest leaves. */
+.nav-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 140px;
+  min-width: 0;
+  max-width: 620px;
+}
+.nav-search .search-help-btn { position: static; transform: none; flex: none; }
+.nav-search .search-field > .chamfer { border-color: var(--spot-edge); }
+/* One row for as long as it can be: the board's deck pins itself at --nav-h, so a bar that wraps covers it. The
+   launcher's words go first, then the account's and the carets; each still has its name for a screen reader. */
+@media (max-width: 1640px) { .has-search :is(.cmd-launch-label, .cmd-launch-kbd) { display: none; } }
+@media (max-width: 1400px) { .has-search :is(.nav-account-label, .nav-section-caret) { display: none; } }
+/* No room beside the rest: a row of its own, and the deck stops pinning. */
+@media (max-width: 1190px) {
+  .nav-search { order: 4; flex: 1 0 100%; max-width: none; }
+  .meta-board .meta-controls { position: relative; top: auto; }
+}
+
 /* The map: every section at once, hung from the bar. Overlays the page —
    opening it never moves anything beneath. */
 .nav-mega {
@@ -203,126 +226,15 @@
   .nav-mega-inner { grid-template-columns: 1fr; }
 }
 
-/* ── hero ──────────────────────────────────────────────────────────────────
-   One slim row: what this is, the league, the search. Every pixel of height
-   here is a pixel the cards start lower. */
-.landing-hero { padding: var(--space-2) var(--space-6); }
+/* ── board ───────────────────────────────────────────────────────────────── */
 /* Past the reading width of the other screens: a deck of cards uses a wide
    monitor, a column of prose does not. */
-.landing-hero-inner, .landing-board-wrap {
+.landing-board-wrap {
   position: relative;
   max-width: 2200px;
   margin-inline: auto;
+  padding: 0 var(--space-6) var(--space-12);
 }
-.landing-hero-inner {
-  display: grid;
-  grid-template-columns: minmax(0, 11.5em) minmax(0, 2.4fr) minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-4);
-}
-/* Drifts into place once, then holds still. */
-.landing-hero-glow { animation: landing-drift calc(2400ms * var(--motion-scale)) var(--ease-out) both; }
-.landing-title {
-  margin: 0;
-  font-family: var(--font-heading);
-  font-weight: var(--font-heading-weight);
-  font-size: var(--text-lg);
-  line-height: 1.15;
-  letter-spacing: var(--tracking-tight);
-}
-.landing-title-accent { color: var(--color-accent); white-space: nowrap; }
-.landing-search { z-index: 50; min-width: 0; }
-.landing-search .landing-search-input { --field-h: 44px; --field-pad: 40px; --field-fs: var(--text-md); --field-glyph: 16px; }
-
-/* The three leagues, each holding its current top three. */
-.lg-panels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
-.lg-panel {
-  position: relative;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  height: 52px;
-  padding: 0 var(--space-3);
-  text-align: left;
-  color: #fff;
-  overflow: hidden;
-  background:
-    radial-gradient(90% 140% at 100% 100%, color-mix(in srgb, var(--lg-accent) 34%, transparent), transparent 60%),
-    linear-gradient(135deg, var(--lg-deep), var(--lg));
-  border: var(--border-hairline) solid color-mix(in srgb, var(--lg-accent) 30%, transparent);
-  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px));
-  opacity: 0.72;
-  filter: saturate(0.75);
-  transition: opacity var(--dur-3) var(--ease-out), filter var(--dur-3) var(--ease-out), transform var(--dur-3) var(--ease-out), box-shadow var(--dur-3) var(--ease-out);
-  animation: meta-rise var(--dur-5) var(--ease-out) both;
-}
-.lg-panel:nth-child(2) { animation-delay: 80ms; }
-.lg-panel:nth-child(3) { animation-delay: 160ms; }
-.lg-panel::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0 0;
-  height: 3px;
-  background: var(--lg-accent);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform var(--dur-3) var(--ease-out);
-}
-.lg-panel:hover { opacity: 0.92; filter: none; transform: translateY(-2px); }
-.lg-panel.is-active {
-  opacity: 1;
-  filter: none;
-  box-shadow: 0 18px 40px -20px var(--lg-accent);
-}
-.lg-panel.is-active::after { transform: scaleX(1); }
-.lg-panel-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.lg-panel-text { display: grid; }
-.lg-panel-name { font-family: var(--font-heading); font-weight: var(--font-heading-weight); font-size: var(--text-md); line-height: 1.1; white-space: nowrap; }
-.lg-panel-cap { font-size: var(--text-xs); letter-spacing: var(--tracking-wide); opacity: 0.75; }
-.lg-panel-top { display: flex; align-items: flex-end; justify-content: flex-end; }
-.lg-panel-mon {
-  position: relative;
-  margin-left: -6px;
-  filter: drop-shadow(0 6px 8px rgb(0 0 0 / 0.45));
-}
-.lg-panel-mon.is-p1 { order: 2; z-index: 2; }
-.lg-panel-mon.is-p2 { order: 1; }
-.lg-panel-mon.is-p3 { order: 3; }
-.lg-panel-pos {
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  translate: -50% 0;
-  min-width: 13px;
-  padding: 0 3px;
-  font-size: 9px;
-  line-height: 12px;
-  text-align: center;
-  color: var(--lg-deep);
-  background: var(--lg-accent);
-}
-.lg-panel.is-active .lg-panel-mon.is-p1 { animation: meta-bob var(--dur-5) var(--ease-spring) both; }
-@keyframes meta-bob {
-  from { transform: translateY(8px) scale(0.92); }
-  to { transform: none; }
-}
-
-/* The emblem and the name say which league; the sprites go first when three panels get narrow. */
-@media (max-width: 1240px) { .lg-panel-mon:not(.is-p1) { display: none; } }
-/* Title and search over the leagues. */
-@media (max-width: 1000px) {
-  .landing-hero-inner { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--space-2) var(--space-4); }
-  .landing-search { order: 1; }
-  .lg-panels { order: 2; grid-column: 1 / -1; }
-}
-
-/* Where the leagues are pinned to the top of the window (.nav-slim), a second set right under it says nothing new. */
-@media (max-width: 820px) and (hover: none) { .lg-panels { display: none; } }
-
-/* ── board ───────────────────────────────────────────────────────────────── */
-.landing-board-wrap { padding: 0 var(--space-6) var(--space-12); }
 /* Matchup tones: the same five bands, and the same colours, as the team
    matrix (.mx), so a cell means one thing across the app. The dossier and the
    tooltip are portalled out of the board, so they are named here too. The -ink
@@ -534,6 +446,7 @@
    hover lift and glow, which the containment would clip. */
 .meta-grid > li:nth-child(n + 40) { content-visibility: auto; contain-intrinsic-size: auto calc(var(--card-h) + 28px); margin: -14px; padding: 14px; }
 @media (max-width: 1000px) { .meta-grid { --above: 460px; } }
+.meta-none { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-8) 0; }
 .meta-more { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); padding-top: var(--space-2); }
 @keyframes meta-rise {
   from { opacity: 0; transform: translateY(12px); }
@@ -1213,23 +1126,14 @@
 .mw-center-hint { font-size: 11px; fill: var(--soft); font-family: var(--font-mono); }
 
 @media (prefers-reduced-motion: reduce) {
-  .mc, .mc-sprite, .lg-panel { transition: none; transform: none; }
-  .mc:hover, .lg-panel:hover { translate: none; transform: none; }
+  .mc, .mc-sprite { transition: none; transform: none; }
+  .mc:hover { translate: none; transform: none; }
   .mc:hover .mc-sprite, .mc:hover :is(.ts-air, .ts-ground) { transform: none; }
 }
 
-/* Phones: the leagues become three chips, and a card's moves go to one line each, there being the width for it. */
+/* Phones: a card's moves go to one line each, there being the width for it. */
 @media (max-width: 640px) {
-  .landing-hero { padding: var(--space-2) var(--space-3); }
   .landing-board-wrap { padding: 0 var(--space-3) var(--space-10); }
-  .landing-hero-inner { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-  .landing-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .lg-panels { gap: 6px; }
-  .lg-panel { grid-template-columns: minmax(0, 1fr); justify-items: center; height: 44px; padding: 0 4px; }
-  .lg-panel-cap, .lg-panel-top { display: none; }
-  .lg-panel-head { gap: 5px; }
-  .lg-panel-head svg { width: 20px; height: 20px; }
-  .lg-panel-name { font-size: var(--text-xs); }
   .meta-board { gap: var(--space-2); }
   .meta-grid { --card-min: 142px; --card-h: var(--card-min); gap: 8px; }
   /* The role marks give their height to the art; they are in the dossier a tap opens. */

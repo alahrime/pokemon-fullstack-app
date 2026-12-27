@@ -1992,8 +1992,8 @@ textarea.input { min-height: 90px; resize: vertical; }
 /* Primary search: the first control anyone reaches for, so it takes the space
    the header was wasting rather than sitting at a fixed 220px. */
 /* ── The search field, one definition, two sizes ──────────────────────────
-   The nav and the landing hero are the same control at different scales. They
-   used to be styled independently, which is how the landing copy ended up with
+   Every copy of this field is the same control at a different scale. They
+   used to be styled independently, which is how one ended up with
    a 20px text inset and a glyph pinned at 11px — the two overlapped. Size is
    the only thing a variant sets now; everything else is shared, so they cannot
    drift apart again. --field-h and --field-pad drive both. */
@@ -2122,17 +2122,6 @@ textarea.input { min-height: 90px; resize: vertical; }
     inset 0 1px 0 color-mix(in srgb, var(--color-text) 10%, transparent);
 }
 
-/* The hero copy: same field, scaled up, with a deeper chamfer to match the
-   weight of the type above it. */
-.landing-search-input {
-  --field-h: 62px;
-  --field-pad: 52px;
-  --field-fs: var(--text-xl);
-  --field-glyph: 19px;
-}
-.landing-search-input .input {
-  clip-path: polygon(13px 0, 100% 0, 100% calc(100% - 13px), calc(100% - 13px) 100%, 0 100%, 0 13px);
-}
 /* Glyph sits inside the field; purely decorative, so it is aria-hidden. */
 .nav-search-glyph {
   position: absolute;
@@ -3486,58 +3475,6 @@ textarea.input { min-height: 90px; resize: vertical; }
 @media (prefers-reduced-motion: reduce) {
   .bt-score-bar-fill { animation: none; }
 }
-
-/* ═══════════════════════════════════════════════════════════════════════════
-   LANDING — the way in.
-
-   The hero's stacking and its aurora. Everything else on the landing page —
-   league panels, the live board, its cards — is in meta.css.
-   ═══════════════════════════════════════════════════════════════════════ */
-
-.landing-hero {
-  position: relative;
-  /* Deliberately NOT `overflow: hidden`. It used to be, to contain the aurora,
-     and it clipped the search dropdown — which is 454px tall and necessarily
-     hangs past the hero's lower edge. The aurora is clipped by its own wrapper
-     instead, so containment applies to the decoration that needs it rather
-     than to every descendant.
-
-     The z-index puts the whole hero above the sections that follow it, so the
-     dropdown paints over them rather than under. It has to beat the board's
-     sticky deck (.meta-controls, 20) and stay under the nav (50). */
-  z-index: 25;
-  border-bottom: var(--border-hairline) solid var(--rule-hairline);
-}
-
-/* Clips the aurora, and nothing else. */
-.landing-hero-clip {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-/* A slow aurora, keyed off the league accent so the page retints with the
-   league tabs. Pure decoration, so it sits behind everything and never
-   intercepts a pointer. */
-.landing-hero-glow {
-  position: absolute;
-  inset: -40% -20% auto -20%;
-  height: 130%;
-  pointer-events: none;
-  background:
-    radial-gradient(50% 50% at 22% 30%, color-mix(in oklab, var(--color-accent) 26%, transparent), transparent 70%),
-    radial-gradient(45% 45% at 78% 18%, color-mix(in oklab, var(--color-accent-2, var(--color-accent)) 20%, transparent), transparent 70%);
-  filter: blur(38px);
-  opacity: 0.75;
-  animation: landing-drift 22s var(--ease-in-out) infinite alternate;
-}
-
-@keyframes landing-drift {
-  from { transform: translate3d(-3%, -2%, 0) scale(1); }
-  to   { transform: translate3d(3%, 2%, 0) scale(1.08); }
-}
-
 
 /* ═══════════════════════════════════════════════════════════════════════════
    BOARD — user-reorderable panels.
@@ -8101,7 +8038,7 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
 
 /* The Analyze search is the one thing to find on those screens, so it is drawn in the complement of the theme
    colour (a fixed amber where the browser cannot rotate hue), never the accent the rest of the page is made of. */
-.report-search, .landing-search-input {
+.report-search, .nav-search {
   --spot: #ffd23f;
   --spot: oklch(from var(--color-accent) 0.84 0.16 calc(h + 180));
   /* The outline. The spot itself is pinned light for dark grounds and drew a
@@ -8109,17 +8046,17 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
      darkens there and barely moves on a dark one. */
   --spot-edge: color-mix(in oklab, var(--spot) 55%, var(--color-text));
 }
-.report-search .input, .landing-search-input .input {
+.report-search .input {
   border: 2px solid var(--spot-edge);
   background: color-mix(in srgb, var(--spot) 9%, var(--surface-2));
   box-shadow: 0 0 16px -4px color-mix(in srgb, var(--spot) 55%, transparent);
 }
-.report-search .input:focus, .landing-search-input .input:focus {
+.report-search .input:focus {
   border-color: var(--spot-edge);
   box-shadow: 0 0 0 1px var(--spot-edge), 0 0 22px color-mix(in srgb, var(--spot) 45%, transparent);
 }
-.report-search .nav-search-glyph, .landing-search-input .nav-search-glyph,
-.report-search:focus-within .nav-search-glyph, .landing-search-input:focus-within .nav-search-glyph { color: var(--spot); }
+.report-search .nav-search-glyph, .nav-search .nav-search-glyph,
+.report-search:focus-within .nav-search-glyph { color: var(--spot); }
 
 
 /* The shiny star, in the header: no label, a five-point star that lights up and throws sparkles, like a shiny
@@ -9842,7 +9779,7 @@ button.bm-val:focus-visible { outline: var(--ring-width) solid var(--focus-ring)
    strip naming what the list is, a highlight that travels between rows, and
    the typed text lit inside each name. All motion fires on focus or open and
    rests; durations are motion tokens, so reduced motion collapses it.
-   --fx is the field's own colour: the complement spot on Report and landing,
+   --fx is the field's own colour: the complement spot on Report,
    the accent everywhere else. */
 .species-search {
   --fx: var(--spot, var(--color-accent));

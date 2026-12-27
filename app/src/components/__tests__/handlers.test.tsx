@@ -4,7 +4,6 @@ import { renderApp } from '../../test/render';
 import { Board, BoardControls } from '../Board';
 import { MovesPanel } from '../MovesPanel';
 import { AddPokemonModal } from '../AddPokemonModal';
-import { LandingScreen } from '../../screens/LandingScreen';
 import { SPECIES_BY_ID } from '../../lib/data';
 
 beforeEach(() => localStorage.clear());
@@ -235,27 +234,5 @@ describe('AddPokemonModal', () => {
       .find((s) => /Charged moves/.test(s.textContent ?? ''))!;
     for (const b of chargeSection.querySelectorAll('.chip-btn.is-active')) fireEvent.click(b);
     expect(container.textContent).toMatch(/never throw one/);
-  });
-});
-
-describe('LandingScreen', () => {
-  it('switches league from a league panel', () => {
-    const { container } = renderApp(<LandingScreen />);
-    const ultra = container.querySelector('.lg-panel[data-league="ultra"]')!;
-    fireEvent.click(ultra);
-    expect(ultra.getAttribute('aria-pressed')).toBe('true');
-  });
-
-  it('searching commits the pick and clears any carried-over moves', async () => {
-    const { container } = renderApp(<LandingScreen />);
-    const input = container.querySelector('.species-search input') as HTMLInputElement;
-    fireEvent.focus(input);
-    fireEvent.change(input, { target: { value: 'skarmory' } });
-    const row = await waitFor(() => {
-      const r = [...container.querySelectorAll('.search-row')].find((x) => /skarmory/i.test(x.textContent ?? ''));
-      if (!r) throw new Error('no Skarmory');
-      return r;
-    });
-    fireEvent.mouseDown(row);
   });
 });

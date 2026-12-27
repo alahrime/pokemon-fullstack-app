@@ -24,12 +24,12 @@ const board = async (c: HTMLElement) => waitFor(() => {
   return b as HTMLElement;
 }, { timeout: 10_000 });
 
-describe('the nav search', () => {
+describe('the card filter', () => {
   const home = async () => {
     window.location.hash = '#/';
     const { container } = renderApp(<App />);
     const b = await board(container);
-    const input = container.querySelector<HTMLInputElement>('.cmd-nav .nav-search input')!;
+    const input = container.querySelector<HTMLInputElement>('.meta-controls .deck-search input')!;
     const type = (value: string) => fireEvent.change(input, { target: { value } });
     const refs = () => [...b.querySelectorAll('.mc')].map((m) => m.getAttribute('data-ref')!);
     return { container, b, type, refs };
@@ -65,9 +65,23 @@ describe('the nav search', () => {
     await waitFor(() => expect(refs()).toEqual(['falinks_mega']));
   });
 
-  it('is only on the page whose cards it filters', async () => {
-    const { container } = await home();
-    fireEvent.click(container.querySelector('.nav-section[data-section="play"]')!);
+  it('is not the nav search, which offers a grid of every Pokémon and opens the report', async () => {
+    const { container, refs } = await home();
+    const all = refs();
+    const nav = container.querySelector<HTMLInputElement>('.cmd-nav .nav-search input')!;
+    fireEvent.focus(nav);
+    // Barred from every league, so only a search over the whole roster has it.
+    fireEvent.change(nav, { target: { value: 'shedinja' } });
+    const row = await waitFor(() => {
+      const hit = [...container.querySelectorAll('.nav-search .search-grid .search-row')].find((x) => /Shedinja/.test(x.textContent ?? ''));
+      if (!hit) throw new Error('no Shedinja');
+      return hit;
+    });
+    expect(refs()).toEqual(all);
+    fireEvent.mouseDown(row);
+    fireEvent.click(row);
+    await waitFor(() => expect(container.querySelector('.report-frame')).toBeTruthy());
+    expect(container.querySelector('.report-frame')!.textContent).toContain('Shedinja');
     expect(container.querySelector('.nav-search')).toBeNull();
   });
 });
@@ -100,16 +114,13 @@ describe('the live board', () => {
     expect(first).toBe(metaRows('great', 'closers')[0].ref);
   });
 
-  it('names every type in the makeup bar once, with its share, and speaks the shield options in full', async () => {
+  it('names every type in the makeup bar once, with its share, and offers no shield switch', async () => {
     const { container } = renderApp(<LandingScreen />);
     const b = await board(container);
     const segs = [...b.querySelectorAll('.meta-share-seg')];
     for (const s of segs) expect(s.textContent).toMatch(new RegExp(`^${(s as HTMLElement).dataset.tip!.split('|')[1]}\\d+%$`));
     expect(b.querySelectorAll('[data-tip^="share|"]')).toHaveLength(new Set(segs.map((s) => s.textContent!.replace(/\d+%/, ''))).size);
-    const shields = b.querySelector('[role="group"][aria-label="Shields"]')!;
-    expect([...shields.querySelectorAll('.seg-btn')].map((x) => x.getAttribute('aria-label'))).toEqual([
-      'All: averaged over 0, 1 and 2 shields', '0 shields each', '1 shield each', '2 shields each',
-    ]);
+    expect(b.querySelector('[role="group"][aria-label="Shields"]')).toBeNull();
   });
 
   it('deals whole rows, so no card is left alone on the last one', async () => {
@@ -159,6 +170,9 @@ describe('the live board', () => {
     fireEvent.click(top);
     const dossier = document.body.querySelector('.dossier')!;
     expect(dossier).toBeTruthy();
+    expect([...dossier.querySelectorAll('[aria-label="Shields"] .seg-btn')].map((x) => x.getAttribute('title'))).toEqual([
+      'All: averaged over 0, 1 and 2 shields', '0 shields each', '1 shield each', '2 shields each',
+    ]);
     const km = keyMatchups('great', ref, metaField('great'), 'avg');
     const wins = dossier.querySelectorAll('.km-group.is-win .km-tile');
     const losses = dossier.querySelectorAll('.km-group.is-loss .km-tile');

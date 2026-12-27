@@ -457,7 +457,9 @@ export function SpeciesSearch({
 
       // Across: centred on the field, clamped inside the same boundary.
       const minX = Math.max(cb ? cb.left : 0, 0) + PANEL_EDGE_GAP;
-      const maxX = Math.min(cb ? cb.right : Infinity, window.innerWidth) - PANEL_EDGE_GAP;
+      // The page's own width, not `innerWidth`: a phone widens that to fit whatever overflows, so the panel's
+      // first, unfitted render set the size it was then fitted to. (0 in jsdom, which lays nothing out.)
+      const maxX = Math.min(cb ? cb.right : Infinity, document.documentElement.clientWidth || window.innerWidth) - PANEL_EDGE_GAP;
       const room = Math.max(0, maxX - minX);
       const width = Math.max(Math.min(PANEL_MAX_W, room), Math.min(r.width, room));
       const centred = r.left + r.width / 2 - width / 2;

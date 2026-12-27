@@ -8046,17 +8046,17 @@ tr:hover > td > .core-mon { transform: translateY(-2px) scale(1.06); }
      darkens there and barely moves on a dark one. */
   --spot-edge: color-mix(in oklab, var(--spot) 55%, var(--color-text));
 }
-.report-search .input {
+.report-search .input, .nav-search .input {
   border: 2px solid var(--spot-edge);
   background: color-mix(in srgb, var(--spot) 9%, var(--surface-2));
   box-shadow: 0 0 16px -4px color-mix(in srgb, var(--spot) 55%, transparent);
 }
-.report-search .input:focus {
+.report-search .input:focus, .nav-search .input:focus {
   border-color: var(--spot-edge);
   box-shadow: 0 0 0 1px var(--spot-edge), 0 0 22px color-mix(in srgb, var(--spot) 45%, transparent);
 }
 .report-search .nav-search-glyph, .nav-search .nav-search-glyph,
-.report-search:focus-within .nav-search-glyph { color: var(--spot); }
+.report-search:focus-within .nav-search-glyph, .nav-search:focus-within .nav-search-glyph { color: var(--spot); }
 
 
 /* The shiny star, in the header: no label, a five-point star that lights up and throws sparkles, like a shiny

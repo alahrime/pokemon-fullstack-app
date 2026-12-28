@@ -10148,3 +10148,169 @@ button.bm-val:focus-visible { outline: var(--ring-width) solid var(--focus-ring)
 .cpiv-table th:first-child,
 .cpiv-table td:first-child { text-align: left; }
 .cpiv-iv { font-weight: 700; }
+
+/* — Mega switch —
+   The Mega Stone rides a machined channel. The housing is chamfered inside the
+   button rather than on it, so the stone can stand proud of the frame and the
+   focus ring is not clipped off. The well is dark in every theme, because the
+   stone is lit glass and needs something to shine against; its colours are the
+   emblem's, not the theme's. Everything that moves is transform or opacity, so
+   the throw stays smooth while the board behind it re-ranks. */
+.mega-toggle {
+  --mega-h: 44px;
+  --mega-w: 140px;
+  --mega-prism: #ff7f8c, #f56fdc, #a47bfa, #7590fb, #69dcf2, #6cf290, #f2dc5c;
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: var(--mega-w);
+  height: var(--mega-h);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.mega-toggle.is-compact { --mega-h: 36px; --mega-w: 80px; }
+.mega-toggle:focus-visible { outline: var(--ring-width) solid var(--focus-ring); outline-offset: 2px; }
+
+.mega-housing,
+.mega-channel {
+  --cut: 9px;
+  position: absolute;
+  clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
+}
+/* The frame: bevelled graphite, with the prism lit through it when engaged. */
+.mega-housing { inset: 3px; background: linear-gradient(180deg, #a3abb9, #565d6b 22%, #373c48 70%, #6c7484); }
+.mega-housing::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--mega-prism));
+  opacity: 0;
+  transition: opacity var(--dur-4) var(--ease-out);
+}
+.mega-toggle.is-on .mega-housing::before { opacity: 1; }
+.mega-channel {
+  --cut: 8px;
+  inset: 2px;
+  background:
+    repeating-linear-gradient(115deg, rgb(160 185 255 / 0.09) 0 1px, transparent 1px 6px),
+    linear-gradient(180deg, #05070d, #161b28);
+}
+/* Shade under the top lip, and a graduated scale along the foot. */
+.mega-channel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.3) 0 1px, transparent 1px 5px) 0 100% / 100% 3px no-repeat,
+    linear-gradient(180deg, rgb(0 0 0 / 0.6), transparent 35%);
+}
+/* The charge that fills the channel behind the stone. Held dark enough that the readout stays legible on it. */
+.mega-prism {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(rgb(6 8 20 / 0.62), rgb(6 8 20 / 0.62)),
+    linear-gradient(90deg, var(--mega-prism));
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--dur-4) var(--ease-out);
+}
+.mega-toggle.is-on .mega-prism { transform: none; }
+
+/* The readout sits in whichever end the stone has left. */
+.mega-read {
+  position: absolute;
+  z-index: 1;
+  inset: 0 6px 0 calc(var(--mega-h) - 4px);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  color: #aeb8cc;
+  transition: opacity var(--dur-3) var(--ease-out), transform var(--dur-4) var(--ease-out);
+}
+.mega-read.is-on { inset: 0 calc(var(--mega-h) - 4px) 0 6px; color: #fff; text-shadow: 0 0 8px rgb(170 215 255 / 0.9); }
+.mega-toggle.is-on .mega-read.is-off { opacity: 0; transform: translateX(10px); }
+.mega-toggle:not(.is-on) .mega-read.is-on { opacity: 0; transform: translateX(-10px); }
+
+.mega-orb {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--mega-h);
+  border-radius: 50%;
+  box-shadow: 0 2px 5px rgb(0 0 0 / 0.55);
+  transition: transform var(--dur-4) var(--ease-out);
+}
+.mega-toggle.is-on .mega-orb { transform: translateX(calc(var(--mega-w) - var(--mega-h))); }
+/* The halo is its own layer so lighting it is a fade, not a repainted shadow. */
+.mega-orb::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 6px 1px rgb(245 111 220 / 0.7), 0 0 14px 2px rgb(105 220 242 / 0.55);
+  opacity: 0;
+  transition: opacity var(--dur-4) var(--ease-out);
+}
+.mega-toggle.is-on .mega-orb::before { opacity: 1; }
+/* It rolls one whole turn on the way, so the emblem is upright at both ends. */
+.mega-stone {
+  position: relative;
+  display: block;
+  filter: saturate(0.12) brightness(0.72);
+  transition: rotate var(--dur-4) var(--ease-out), filter var(--dur-4) var(--ease-out);
+}
+.mega-toggle.is-on .mega-stone { rotate: 360deg; filter: none; }
+/* The light on the glass, which stays put while the stone turns beneath it. */
+.mega-orb::after {
+  content: '';
+  position: absolute;
+  inset: 9%;
+  border-radius: 50%;
+  background:
+    radial-gradient(40% 15% at 44% 7%, rgb(255 255 255 / 0.8), transparent),
+    radial-gradient(12% 12% at 72% 30%, rgb(255 255 255 / 0.55), transparent),
+    radial-gradient(60% 22% at 50% 98%, rgb(255 255 255 / 0.4), transparent);
+}
+@media (hover: hover) {
+  .mega-toggle:not(.is-on):hover .mega-stone { filter: saturate(0.65) brightness(0.92); }
+  .mega-toggle:not(.is-on):hover .mega-housing::before { opacity: 0.45; }
+}
+.mega-toggle:active .mega-stone { scale: 0.94; }
+
+/* One discharge per throw: a ring off the stone, a glint down the channel. */
+.mega-shock {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid #bfeaff;
+  opacity: 0;
+  pointer-events: none;
+  animation: mega-shock var(--dur-5) var(--ease-out) var(--dur-3);
+}
+.mega-sweep {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 35%, rgb(255 255 255 / 0.75) 50%, transparent 65%);
+  transform: translateX(-100%);
+  animation: mega-sweep var(--dur-5) var(--ease-out);
+}
+@keyframes mega-shock { from { opacity: 0.9; transform: scale(0.9); } to { opacity: 0; transform: scale(1.7); } }
+@keyframes mega-sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+
+@media (max-width: 860px) { .mega-toggle.is-compact { --mega-h: 40px; --mega-w: 84px; } }
+/* Forced colours flatten the channel; the frame and the words then carry the state. */
+@media (forced-colors: active) {
+  .mega-housing { background: ButtonText; }
+  .mega-channel { background: ButtonFace; }
+  .mega-prism { background: Highlight; }
+  .mega-read { color: ButtonText; }
+  .mega-read.is-on { color: HighlightText; text-shadow: none; }
+}

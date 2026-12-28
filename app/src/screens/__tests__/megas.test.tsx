@@ -34,9 +34,13 @@ describe('Megas in the rankings', () => {
     const { container } = renderApp(<RankingsScreen />);
     const total = () => container.querySelector('.pager-top')!.textContent;
     const before = total();
+    const knob = container.querySelector('[role="switch"][aria-label="Include Megas"]')!;
+    expect(knob.getAttribute('aria-checked')).toBe('false');
     press(container, 'Include Megas');
+    expect(knob.getAttribute('aria-checked')).toBe('true');
     expect(total()).not.toBe(before);
-    press(container, 'Exclude Megas');
+    press(container, 'Include Megas');
+    expect(knob.getAttribute('aria-checked')).toBe('false');
     expect(total()).toBe(before);
   });
 

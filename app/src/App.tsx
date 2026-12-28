@@ -1,9 +1,9 @@
-import { Suspense } from 'react';
+import { Suspense, useEffect } from 'react';
 import { isChunkError, lazyChunk } from './lib/lazyChunk';
 import { AppStateProvider, useAppState } from './state/AppState';
 import { sectionOf } from './lib/screens';
 import { ThemeProvider } from './state/ThemeContext';
-import { SessionProvider } from './state/SessionContext';
+import { SessionProvider, useSession } from './state/SessionContext';
 import { ChannelListProvider } from './state/ChannelListContext';
 import { ChatDockRequestProvider } from './state/ChatDockContext';
 import { NotificationsProvider } from './state/NotificationsContext';
@@ -11,70 +11,36 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { Toaster } from './components/Toaster';
 import { HudGround, LoadingPanel } from './components/Hud';
 import { SiteFooter } from './components/SiteFooter';
-import { ChatDock } from './components/ChatDock';
 import { CommandNav } from './components/CommandNav';
 import { SectionRail } from './components/SectionRail';
 import { useBadges } from './state/useBadges';
 import { LandingScreen } from './screens/LandingScreen';
-import { ReportScreen } from './screens/ReportScreen';
-import { BattleScreen } from './screens/BattleScreen';
-import { MatchScreen } from './screens/MatchScreen';
-import { SpriteAudit } from './screens/SpriteAudit';
+import {
+  BattleScreen, BattleTrackerScreen, ChatScreen, CoresScreen, CpIvScreen, FormatBuilderScreen, FriendsScreen,
+  MatchScreen, MatchmakingScreen, MovesScreen, PlayerScreen, RankingsScreen, RecordsScreen, ReportScreen,
+  SignInScreen, TeamBuilderScreen, TournamentsScreen, preloadWhenIdle,
+} from './screens/chunks';
 import { myMatches } from './lib/matches';
 
-/**
- * The three screens that read `rankings.json` (3.1MB) or `teams.json` (3.8MB)
- * are loaded on demand; the rest are not.
- *
- * The split is drawn around the artefacts, not around component size. Landing,
- * Report and Battle all run off `species.json`, which every screen needs and
- * which therefore has to be in the entry chunk anyway — making those lazy would
- * buy a few kB of app code and cost a spinner. These three are where the
- * megabytes are, and none of them is the first thing anyone sees.
- */
-const RankingsScreen = lazyChunk(() => import('./screens/RankingsScreen').then((m) => ({ default: m.RankingsScreen })));
-const TeamBuilderScreen = lazyChunk(() => import('./screens/TeamBuilderScreen').then((m) => ({ default: m.TeamBuilderScreen })));
-const CoresScreen = lazyChunk(() => import('./screens/CoresScreen').then((m) => ({ default: m.CoresScreen })));
-const MovesScreen = lazyChunk(() => import('./screens/MovesScreen').then((m) => ({ default: m.MovesScreen })));
-// Lazy as a screen most visits never open, like SignInScreen below.
-const CpIvScreen = lazyChunk(() => import('./screens/CpIvScreen').then((m) => ({ default: m.CpIvScreen })));
-const FormatBuilderScreen = lazyChunk(() =>
-  import('./screens/FormatBuilderScreen').then((m) => ({ default: m.FormatBuilderScreen })),
-);
-// Lazy for a different reason than the others: not megabytes of data, just a
-// screen most visits never open. It does NOT keep @supabase/supabase-js out of
-// the entry chunk — SessionProvider is mounted at the root below, so the client
-// is in the entry chunk either way. Only this screen's own code is deferred.
-const SignInScreen = lazyChunk(() => import('./screens/SignInScreen').then((m) => ({ default: m.SignInScreen })));
-const MatchmakingScreen = lazyChunk(() =>
-  import('./screens/MatchmakingScreen').then((m) => ({ default: m.MatchmakingScreen })),
-);
-// Lazy for the same reason as SignInScreen just above: a secondary screen
-// most visits never open, not a source of the megabyte data files the split
-// at the top of this file is actually drawn around.
-const PlayerScreen = lazyChunk(() => import('./screens/PlayerScreen').then((m) => ({ default: m.PlayerScreen })));
-const RecordsScreen = lazyChunk(() => import('./screens/RecordsScreen').then((m) => ({ default: m.RecordsScreen })));
-const BattleTrackerScreen = lazyChunk(() => import('./screens/BattleTrackerScreen').then((m) => ({ default: m.BattleTrackerScreen })));
-const TournamentsScreen = lazyChunk(() => import('./screens/TournamentsScreen').then((m) => ({ default: m.TournamentsScreen })));
-const ChatScreen = lazyChunk(() => import('./screens/ChatScreen').then((m) => ({ default: m.ChatScreen })));
-const FriendsScreen = lazyChunk(() =>
-  import('./screens/FriendsScreen').then((m) => ({ default: m.FriendsScreen })),
-);
+// Neither is on the page for a signed-out visitor: the dock needs an account, the audit a query string.
+const ChatDock = lazyChunk(() => import('./components/ChatDock').then((m) => ({ default: m.ChatDock })));
+const SpriteAudit = lazyChunk(() => import('./screens/SpriteAudit').then((m) => ({ default: m.SpriteAudit })));
+
 /** Audits reachable by query string, kept out of the nav. */
 const AUDIT = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('audit');
 
 function Screens() {
   const { state, patch } = useAppState();
-  if (AUDIT === 'sprites') return <SpriteAudit />;
+  if (AUDIT === 'sprites') return <LazyScreen><SpriteAudit /></LazyScreen>;
   // Keyed on the screen id so React remounts the subtree and the enter
   // animation replays on every switch.
   switch (state.screen) {
     case 'landing':
       return <LandingScreen key="landing" />;
     case 'report':
-      return <ReportScreen key="report" />;
+      return <LazyScreen key="report"><ReportScreen /></LazyScreen>;
     case 'battle':
-      return <BattleScreen key="battle" />;
+      return <LazyScreen key="battle"><BattleScreen /></LazyScreen>;
     case 'rankings':
       return <LazyScreen key="rankings"><RankingsScreen /></LazyScreen>;
     case 'gbl':
@@ -97,7 +63,7 @@ function Screens() {
       // already fetched. Reached any other way (typing the tab directly on
       // a fresh session) there is nothing to report on yet.
       return state.activeMatch ? (
-        <div key="match">
+        <LazyScreen key="match">
           <button className="btn btn-ghost chamfer-5 mb-4" onClick={() => patch({ screen: 'matchmaking' })}>
             ← Matches
           </button>
@@ -115,7 +81,7 @@ function Screens() {
               });
             }}
           />
-        </div>
+        </LazyScreen>
       ) : (
         <div key="match" className="panel text-muted">
           No match selected — open one from the Matches screen.
@@ -157,7 +123,9 @@ function LazyScreen({ children }: { children: React.ReactNode }) {
 
 function Shell() {
   const { state, patch } = useAppState();
+  const { user } = useSession();
   const badges = useBadges();
+  useEffect(preloadWhenIdle, []);
   const section = sectionOf(state.screen);
   // The landing page runs its own full-bleed layout, so the shell's reading
   // measure and padding would fight it.
@@ -197,7 +165,7 @@ function Shell() {
             `SiteFooter` already do, which is the entire premise of a dock
             that "rides on top of whatever page you are on" rather than being
             its own page. See `ChatDock`'s own doc comment. */}
-        <ChatDock />
+        {user && <Suspense fallback={null}><ChatDock /></Suspense>}
         <Toaster />
       </div>
     </div>

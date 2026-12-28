@@ -1029,20 +1029,44 @@ function foeMonFor(ref: string, leagueId: LeagueId, info: OpponentInfo): BattleM
   return m;
 }
 
+type RelevanceArgs = [
+  ref: string,
+  leagueId: LeagueId,
+  moveIdx: number,
+  kind?: RelevanceKind,
+  limit?: number,
+  chargeIds?: string[],
+  bestBuddy?: boolean,
+];
+
+const relevanceKey = (...[ref, leagueId, moveIdx, kind = 'either', limit = 16, chargeIds, bestBuddy = false]: RelevanceArgs) =>
+  `rel|${ref}|${leagueId}|${moveIdx}|${kind}|${limit}|${(chargeIds ?? []).join('+')}|${bestBuddy ? 'bb' : ''}`;
+
+/** A finished scan, or undefined if these arguments have not been scanned yet. */
+export const cachedOpponents = (...args: RelevanceArgs): OpponentRelevance[] | undefined => relevanceCache.get(relevanceKey(...args));
+
 /**
  * Scores every candidate in the league by how much the IV roll matters, and
  * returns the most decision-relevant first.
  */
-export function rankedOpponents(
-  ref: string,
-  leagueId: LeagueId,
-  moveIdx: number,
-  kind: RelevanceKind = 'either',
-  limit = 16,
-  chargeIds?: string[],
-  bestBuddy = false,
-): OpponentRelevance[] {
-  const key = `rel|${ref}|${leagueId}|${moveIdx}|${kind}|${limit}|${(chargeIds ?? []).join('+')}|${bestBuddy ? 'bb' : ''}`;
+export function rankedOpponents(...args: RelevanceArgs): OpponentRelevance[] {
+  const scan = scanOpponents(...args);
+  for (;;) {
+    const step = scan.next();
+    if (step.done) return step.value;
+  }
+}
+
+/**
+ * The scan behind `rankedOpponents`, pausing after each opponent.
+ *
+ * It fights up to eighteen battles against every candidate in the league, which
+ * is long enough to freeze the page when run in one go, so the report runs it a
+ * slice at a time (state/useRankedOpponents).
+ */
+export function* scanOpponents(...args: RelevanceArgs): Generator<void, OpponentRelevance[], void> {
+  const [ref, leagueId, moveIdx, kind = 'either', limit = 16, chargeIds, bestBuddy = false] = args;
+  const key = relevanceKey(...args);
   const cached = relevanceCache.get(key);
   if (cached) return cached;
 
@@ -1081,6 +1105,8 @@ export function rankedOpponents(
   };
 
   for (const c of candidates) {
+    // At the top, so every `continue` below still pauses.
+    yield;
     const info = opponentInfo(c, leagueId);
     const hasBreak = hasBreakpoint(table, move, info.def, info.types);
     const hasBulk = hasBulkpoint(table, info.atk, info.fastMove, species.types);

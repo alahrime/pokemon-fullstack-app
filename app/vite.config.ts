@@ -31,11 +31,11 @@ const BUDGETS: [prefix: string, kB: number, why: string][] = [
   // the same shape. Measured, not waved through — the growth is the category,
   // and if it climbs again without a category being added, something else got
   // in.
-  ['synergy', 4600, 'lazy: teams.json (~4.3MB), loaded by GBL/Show 6/Cores'],
+  ['teams', 4600, 'lazy: teams.json (~3.8MB), loaded by GBL/Show 6/Cores'],
   // 3700 rather than 3300: rankings.json gained a per-tier Bradley-Terry
   // strength for every entry (§1n) and the Pressure column (§1o). Both are one
   // number per entry per tier, which is exactly the observed delta.
-  ['exportData', 3700, 'lazy: rankings.json (~3.5MB), loaded by Rankings/GBL/Show 6'],
+  ['rankings', 3700, 'lazy: rankings.json (~1.9MB), loaded by landing/Rankings/GBL/Show 6'],
   // 1400 rather than 1000: splitting the entry chunk pushed ~390kB of shared
   // modules down into this one, which is where almost all of the split's
   // duplication landed. Total emitted bytes rose 396kB while the entry chunk

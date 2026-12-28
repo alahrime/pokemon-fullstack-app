@@ -1284,6 +1284,13 @@ button.iv-value:focus-visible { outline: var(--ring-width) solid var(--focus-rin
   border: var(--border-hairline) solid var(--rule-hairline);
   border-radius: var(--radius-sm);
 }
+/* Holds a cell's place while the league is scanned, so the panels below do not jump when the list lands. */
+.opp-ghost {
+  height: 44px;
+  border: var(--border-hairline) solid var(--rule-hairline);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-text) 3%, transparent);
+}
 /* A cell with no flip-shields flag has nothing holding the right-hand slot, so
    its name and reason run the full width — and the fight button, which sits in
    that slot, landed on the tail of both. Measured: 5,500px2 of text under the

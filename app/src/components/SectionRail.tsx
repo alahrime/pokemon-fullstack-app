@@ -1,6 +1,7 @@
 import type { Screen } from '../state/AppState';
 import { railIdOf, railScreens, type SectionDef } from '../lib/screens';
 import type { Badges } from '../lib/badges';
+import { preloadScreen } from '../screens/chunks';
 
 /** The active section's screens, as a left rail (a scrolling strip on a phone). */
 export function SectionRail({
@@ -25,6 +26,8 @@ export function SectionRail({
             className={`nav-tab${lit === d.id ? ' is-active' : ''}`}
             style={{ ['--tab-hue' as string]: d.hue }}
             aria-current={lit === d.id ? 'page' : undefined}
+            onPointerEnter={() => preloadScreen(d.id)}
+            onFocus={() => preloadScreen(d.id)}
             onClick={() => onGo(d.id)}
             title={d.blurb}
           >

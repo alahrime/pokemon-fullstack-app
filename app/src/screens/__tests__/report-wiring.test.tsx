@@ -17,6 +17,10 @@ vi.mock('../../lib/data', async (orig) => {
 
 beforeEach(() => localStorage.clear());
 
+/** The opponent list is scanned a slice at a time after the report has drawn. */
+const scanned = (c: HTMLElement) =>
+  waitFor(() => expect(c.querySelectorAll('.opp-cell').length).toBeGreaterThan(0), { timeout: 15_000 });
+
 const tab = (c: HTMLElement, label: string) =>
   [...c.querySelectorAll('[role="tab"]')].find((t) => t.textContent?.includes(label))!;
 
@@ -188,8 +192,9 @@ describe('ReportScreen wiring', () => {
     expect(container.querySelector('.moves-panel')).toBeTruthy();
   });
 
-  it('selects an opponent from the grid and pages through it', () => {
+  it('selects an opponent from the grid and pages through it', async () => {
     const { container } = renderApp(<OnAnalysis><ReportScreen /></OnAnalysis>);
+    await scanned(container);
     const cells = container.querySelectorAll('.opp-cell');
     expect(cells.length).toBeGreaterThan(0);
     const target = [...cells].find((c) => c.getAttribute('aria-pressed') === 'false')!;
@@ -395,7 +400,7 @@ describe('opponent list ordering and the fight jump', () => {
     const breakpoints = [...container.querySelectorAll('button')]
       .find((b) => b.textContent?.trim() === 'Breakpoints')!;
     fireEvent.click(breakpoints);
-    await waitFor(() => expect(container.querySelectorAll('.opp-cell').length).toBeGreaterThan(0));
+    await scanned(container);
     // Damage is a small integer and almost everything ties on it, so without a
     // rank tiebreak this order is arbitrary. The first entry should be a
     // recognisable meta Pokémon rather than whatever the scan happened to emit.
@@ -404,8 +409,9 @@ describe('opponent list ordering and the fight jump', () => {
     expect(names.every((n) => typeof n === 'string' && n!.length > 0)).toBe(true);
   });
 
-  it('gives every opponent a way into the simulator', () => {
+  it('gives every opponent a way into the simulator', async () => {
     const { container } = renderApp(<OnAnalysis><ReportScreen /></OnAnalysis>);
+    await scanned(container);
     const cells = container.querySelectorAll('.opp-cell-wrap');
     expect(cells.length).toBeGreaterThan(0);
     expect(container.querySelectorAll('.opp-fight').length).toBe(cells.length);
@@ -420,7 +426,7 @@ describe('opponent list ordering and the fight jump', () => {
     // The report opens on a random species each visit; the fight must carry whichever it is.
     const mine = container.querySelector('.hero-name')!.textContent!;
     fireEvent.click([...container.querySelectorAll('.seg-btn')].find((b) => b.textContent === 'Analysis')!);
-    await waitFor(() => expect(container.querySelector('.opp-fight')).toBeTruthy());
+    await scanned(container);
     const wrap = container.querySelector('.opp-cell-wrap')!;
     const opponent = wrap.querySelector('.opp-name')!.textContent!;
     fireEvent.click(wrap.querySelector('.opp-fight')!);

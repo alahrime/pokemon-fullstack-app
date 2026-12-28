@@ -439,8 +439,9 @@
 }
 .meta-grid > li { animation: meta-rise var(--dur-4) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 28ms * var(--motion-scale)); min-width: 0; }
 /* The whole ranking can be dealt, over a thousand cards: those off screen skip layout and paint. The margin keeps the
-   hover lift and glow, which the containment would clip. */
-.meta-grid > li:nth-child(n + 40) { content-visibility: auto; contain-intrinsic-size: auto calc(var(--card-h) + 28px); margin: -14px; padding: 14px; }
+   hover lift and glow, which the containment would clip. From the fourth row or so at common widths, so the first
+   deal does not lay out the half of it that is below the fold. */
+.meta-grid > li:nth-child(n + 13) { content-visibility: auto; contain-intrinsic-size: auto var(--card-h); margin: -14px; padding: 14px; }
 @media (max-width: 1000px) { .meta-grid { --above: 460px; } }
 .meta-none { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-8) 0; }
 .meta-more { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); padding-top: var(--space-2); }

@@ -35,5 +35,23 @@ export function recoverChunk<T>(e: unknown): Promise<T> {
   throw e;
 }
 
-export const lazyChunk = <T extends ComponentType<any>>(load: () => Promise<{ default: T }>) =>
-  lazy(() => load().catch((e) => recoverChunk<{ default: T }>(e)));
+/**
+ * A lazy component whose chunk can be fetched before it is needed.
+ *
+ * Once `preload` has landed, rendering is synchronous: React reads the module
+ * through `then`, and one that calls back at once never suspends, so a
+ * preloaded screen opens without a frame of its loading panel.
+ *
+ * A failed preload is forgotten rather than handled. Nobody has asked for the
+ * screen yet, so reloading the page over it would be wrong; if they do ask, the
+ * render's own load runs into the same failure and recovers.
+ */
+export function lazyChunk<T extends ComponentType<any>>(load: () => Promise<{ default: T }>) {
+  let ready: { default: T } | undefined;
+  let pending: Promise<void> | undefined;
+  const Lazy = lazy(() => (ready
+    ? ({ then: (resolve: (m: { default: T }) => void) => resolve(ready!) } as unknown as Promise<{ default: T }>)
+    : load().catch((e) => recoverChunk<{ default: T }>(e))));
+  const preload = () => (pending ??= load().then((m) => { ready = m; }, () => { pending = undefined; }));
+  return Object.assign(Lazy, { preload });
+}

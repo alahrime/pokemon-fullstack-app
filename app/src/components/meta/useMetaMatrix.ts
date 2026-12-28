@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import { hasPair, pairRatings } from '../../lib/meta';
+import { timeSlice } from '../../lib/timeSlice';
 import type { LeagueId } from '../../lib/types';
 
-/** Time one slice may hold the main thread before yielding to input and paint. */
-const SLICE_MS = 12;
 /** How often progress is reported. A report redraws the whole counter web, so not on every slice. */
 const REPORT_MS = 120;
 
@@ -29,7 +28,6 @@ export function useMetaMatrix(lg: LeagueId, rows: readonly string[], cols: reado
   const done = state.key === key ? state.done : count();
 
   useEffect(() => {
-    let cancelled = false;
     const todo: [string, string][] = [];
     for (const r of rows) for (const c of cols) if (!hasPair(lg, r, c)) todo.push([r, c]);
     if (!todo.length) {
@@ -38,24 +36,19 @@ export function useMetaMatrix(lg: LeagueId, rows: readonly string[], cols: reado
     }
     let i = 0;
     let told = 0;
-    const step = () => {
-      if (cancelled) return;
-      const t0 = performance.now();
-      while (i < todo.length && performance.now() - t0 < SLICE_MS) {
+    return timeSlice(
+      () => {
         const [r, c] = todo[i++];
         pairRatings(lg, r, c);
-      }
-      if (i === todo.length || t0 - told > REPORT_MS) {
-        told = t0;
+        return i === todo.length;
+      },
+      (finished) => {
+        const now = performance.now();
+        if (!finished && now - told <= REPORT_MS) return;
+        told = now;
         setState({ key, done: total - (todo.length - i) });
-      }
-      if (i < todo.length) setTimeout(step, 0);
-    };
-    const id = setTimeout(step, 0);
-    return () => {
-      cancelled = true;
-      clearTimeout(id);
-    };
+      },
+    );
     // `key` carries lg, rows and cols.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);

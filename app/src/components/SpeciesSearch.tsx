@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   BASE_ROSTER,
   ROSTER,
@@ -156,6 +156,105 @@ function rankResults(raw: string, pool: RosterEntry[], defaults: RosterEntry[]):
   scored.sort((a, b) => a.s - b.s || a.r - b.r || a.e.species.dex - b.e.species.dex || a.e.name.localeCompare(b.e.name));
   return scored.slice(0, RESULT_LIMIT).map((x) => x.e);
 }
+
+/** One result. Memoised: moving the highlight changes two tiles, and typing changes none until the new list is in. */
+const SearchTile = memo(function SearchTile({ r, i, optionId, active, query, delay, onPick, onHover }: {
+  r: RosterEntry;
+  /** Position in the whole result list. */
+  i: number;
+  optionId: string;
+  active: boolean;
+  query: string;
+  /** Entrance delay, ms. */
+  delay: number;
+  onPick: (ref: string) => void;
+  onHover: (i: number) => void;
+}) {
+  const rank = bestRankOf(r);
+  const [t1, t2 = t1] = r.species.types;
+  return (
+    <li
+      id={optionId}
+      role="option"
+      aria-selected={active}
+      // Named name-first. The tile reads dex and rank before the name,
+      // so left to its text a screen reader would open on "#0227".
+      aria-label={`${r.name}, ${r.species.types.join(' / ')}${rank !== Number.MAX_SAFE_INTEGER ? `, rank ${rank}` : ''}, #${r.species.dex}`}
+      onMouseDown={(e) => {
+        e.preventDefault();
+        onPick(r.ref);
+      }}
+      onMouseEnter={() => onHover(i)}
+      className={`group/tile search-row search-tile${active ? ' is-active' : ''}${r.shadow ? ' is-shadow' : ''}`}
+      // Height is the one value that must agree with the windowing
+      // arithmetic, so it comes from the same constant. The stagger
+      // runs along the reading order, capped so a long board does not
+      // keep you waiting for its last row.
+      style={{
+        height: TILE_H,
+        ['--t1' as string]: `var(--type-${t1}, var(--color-accent))`,
+        ['--t2' as string]: `var(--type-${t2}, var(--color-accent))`,
+        ['--stagger' as string]: `${delay}ms`,
+      }}
+    >
+      <span className="search-tile-head">
+        {/* The Pokédex number, which is what a bare # should mean. */}
+        <span className="numeric search-row-dex">{String(r.species.dex).padStart(4, '0')}</span>
+        {/* Best rank in any league, labelled so it cannot be read as
+            a second dex number. */}
+        {rank !== Number.MAX_SAFE_INTEGER && (
+          <span className="numeric search-row-rank">
+            {/* The label goes first when tiles get narrow; the chip's
+                tint still separates it from the dex number. */}
+            <i className="@max-[560px]/board:hidden">rk</i>
+            {rank}
+          </span>
+        )}
+      </span>
+      <span className="search-tile-art">
+        <span className="search-tile-halo" aria-hidden />
+        <Sprite
+          sprite={r.species.sprite}
+          dex={r.species.dex}
+          size={54}
+          shadow={r.shadow}
+          className="search-tile-sprite"
+        />
+      </span>
+      {/* Base name, then the form on a line of its own. The form is what
+          tells near-identical tiles apart — Gourgeist (Average) from
+          (Small), a Shadow from its base — and on one ellipsised line
+          it was the first thing cut. The text stays the full name, so
+          a search for it still reads as one string. */}
+      <span className="search-row-name group-aria-selected/tile:text-ink" title={r.name}>
+        {(() => {
+          const m = /^(.*?) (\(.+\))$/.exec(r.name);
+          if (!m) return <span className="search-row-base">{highlight(r.name, query)}</span>;
+          return (
+            <>
+              <span className="search-row-base">{highlight(m[1], query)}</span>
+              <span className="search-row-form"> {highlight(m[2], query)}</span>
+            </>
+          );
+        })()}
+      </span>
+      {/* Typing is the fastest way to tell near-identical forms apart
+          while scanning; icons carry it without stealing name width. */}
+      <span className="search-row-meta">
+        {r.species.types.map((t, ti) => (
+          <span
+            key={t}
+            // Chips pop on engage, the second a beat after the first.
+            className="search-tile-type transition-transform duration-(--dur-2) ease-spring delay-(--chip-delay) group-aria-selected/tile:-translate-y-px group-aria-selected/tile:scale-110 motion-reduce:transition-none motion-reduce:group-aria-selected/tile:translate-none motion-reduce:group-aria-selected/tile:scale-none"
+            style={{ ['--type' as string]: `var(--type-${t})`, ['--chip-delay' as string]: `${ti * 40}ms` }}
+          >
+            <TypeIcon type={t} size={14} />
+          </span>
+        ))}
+      </span>
+    </li>
+  );
+});
 
 export function SpeciesSearch({
   value,
@@ -316,12 +415,22 @@ export function SpeciesSearch({
   // rather than measurement, and the scrollbar stays honest because the list
   // keeps its full height in padding.
   const [scrollTop, setScrollTop] = useState(0);
-  const firstRow = Math.max(0, Math.floor((scrollTop - GRID_PAD) / ROW_PITCH) - OVERSCAN);
-  const lastRow = Math.min(rowCount, Math.ceil((scrollTop + listHeight) / ROW_PITCH) + OVERSCAN);
-  const first = firstRow * cols;
-  const last = Math.min(results.length, lastRow * cols);
-  const windowed = results.slice(first, last);
+  const [boxH, setBoxH] = useState(listHeight);
 
+  /**
+   * How much of a new board has been dealt: a row a frame until the visible
+   * ones are down, then the overscan once they have finished arriving.
+   *
+   * Sixty tiles in one commit held the page for as long as a slow phone takes
+   * to lay them out, on every opening and every letter typed. The tiles arrive
+   * staggered anyway, so spreading the work behind the stagger does not show.
+   *
+   * Held with the results it belongs to, so the first render of a new list is
+   * already back to one row, and cleared on closing so a reopening deals again.
+   */
+  const [deal, setDeal] = useState<{ of: RosterEntry[]; rows: number } | null>(null);
+  const dealtRows = open && deal?.of === results ? deal.rows : 1;
+  const rowsInView = Math.max(1, Math.ceil((boxH - GRID_PAD * 2 + TILE_GAP) / ROW_PITCH));
   /**
    * Whether tiles should play their entrance.
    *
@@ -330,13 +439,29 @@ export function SpeciesSearch({
    * would shimmer on every wheel tick. Animation fires on a state change and
    * rests; it never idles.
    */
-  const [entering, setEntering] = useState(false);
+  const entering = dealtRows !== Infinity;
   useEffect(() => {
-    if (!open) return;
-    setEntering(true);
-    const t = window.setTimeout(() => setEntering(false), ENTER_MS);
-    return () => window.clearTimeout(t);
-  }, [open, results]);
+    if (!open) {
+      setDeal(null);
+      return;
+    }
+    if (dealtRows === Infinity) return;
+    if (dealtRows < rowsInView) {
+      const id = requestAnimationFrame(() => setDeal({ of: results, rows: dealtRows + 1 }));
+      return () => cancelAnimationFrame(id);
+    }
+    // Counted from the last row down, which is the last to finish.
+    const id = window.setTimeout(() => setDeal({ of: results, rows: Infinity }), ENTER_MS);
+    return () => window.clearTimeout(id);
+  }, [open, results, dealtRows, rowsInView]);
+
+  const firstRow = Math.max(0, Math.floor((scrollTop - GRID_PAD) / ROW_PITCH) - OVERSCAN);
+  const fullLastRow = Math.min(rowCount, Math.ceil((scrollTop + listHeight) / ROW_PITCH) + OVERSCAN);
+  // Scrolling before the deal is over needs every row it can reach, now.
+  const lastRow = scrollTop > 0 ? fullLastRow : Math.min(fullLastRow, dealtRows);
+  const first = firstRow * cols;
+  const last = Math.min(results.length, lastRow * cols);
+  const windowed = results.slice(first, last);
 
   /**
    * Left/Right drive the board only once Up/Down have taken you into it.
@@ -416,7 +541,6 @@ export function SpeciesSearch({
    * ceiling, so a taller box would end in blank space. Never below
    * `MIN_LIST_H` either — a two-row list is worse than one that overhangs.
    */
-  const [boxH, setBoxH] = useState(listHeight);
   const [dropUp, setDropUp] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -502,6 +626,10 @@ export function SpeciesSearch({
     setOpen(false);
     setText(startEmpty ? '' : displayName(ref));
   };
+  // One identity for the life of the box, so a new `onChange` from the caller does not re-render every tile.
+  const latestCommit = useRef(commit);
+  useLayoutEffect(() => { latestCommit.current = commit; });
+  const pick = useCallback((ref: string) => latestCommit.current(ref), []);
 
   return (
     // `species-search` is the stable hook every variant is styled from, so the
@@ -690,94 +818,20 @@ export function SpeciesSearch({
             paddingRight: GRID_PAD,
           }}
         >
-          {windowed.map((r, wi) => {
-            const i = first + wi;
-            const rank = bestRankOf(r);
-            const [t1, t2 = t1] = r.species.types;
-            return (
-            <li
+          {windowed.map((r, wi) => (
+            <SearchTile
               key={r.ref}
-              id={`${id}-opt-${r.ref}`}
-              role="option"
-              aria-selected={i === active}
-              // Named name-first. The tile reads dex and rank before the name,
-              // so left to its text a screen reader would open on "#0227".
-              aria-label={`${r.name}, ${r.species.types.join(' / ')}${rank !== Number.MAX_SAFE_INTEGER ? `, rank ${rank}` : ''}, #${r.species.dex}`}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                commit(r.ref);
-              }}
-              onMouseEnter={() => setActiveIndex(i)}
-              className={`group/tile search-row search-tile${i === active ? ' is-active' : ''}${r.shadow ? ' is-shadow' : ''}`}
-              // Height is the one value that must agree with the windowing
-              // arithmetic, so it comes from the same constant. The stagger
-              // runs along the reading order, capped so a long board does not
-              // keep you waiting for its last row.
-              style={{
-                height: TILE_H,
-                ['--t1' as string]: `var(--type-${t1}, var(--color-accent))`,
-                ['--t2' as string]: `var(--type-${t2}, var(--color-accent))`,
-                ['--stagger' as string]: `${Math.min(wi, STAGGER_CAP) * STAGGER_MS}ms`,
-              }}
-            >
-              <span className="search-tile-head">
-                {/* The Pokédex number, which is what a bare # should mean. */}
-                <span className="numeric search-row-dex">{String(r.species.dex).padStart(4, '0')}</span>
-                {/* Best rank in any league, labelled so it cannot be read as
-                    a second dex number. */}
-                {rank !== Number.MAX_SAFE_INTEGER && (
-                  <span className="numeric search-row-rank">
-                    {/* The label goes first when tiles get narrow; the chip's
-                        tint still separates it from the dex number. */}
-                    <i className="@max-[560px]/board:hidden">rk</i>
-                    {rank}
-                  </span>
-                )}
-              </span>
-              <span className="search-tile-art">
-                <span className="search-tile-halo" aria-hidden />
-                <Sprite
-                  sprite={r.species.sprite}
-                  dex={r.species.dex}
-                  size={54}
-                  shadow={r.shadow}
-                  className="search-tile-sprite"
-                />
-              </span>
-              {/* Base name, then the form on a line of its own. The form is what
-                  tells near-identical tiles apart — Gourgeist (Average) from
-                  (Small), a Shadow from its base — and on one ellipsised line
-                  it was the first thing cut. The text stays the full name, so
-                  a search for it still reads as one string. */}
-              <span className="search-row-name group-aria-selected/tile:text-ink" title={r.name}>
-                {(() => {
-                  const m = /^(.*?) (\(.+\))$/.exec(r.name);
-                  if (!m) return <span className="search-row-base">{highlight(r.name, debounced)}</span>;
-                  return (
-                    <>
-                      <span className="search-row-base">{highlight(m[1], debounced)}</span>
-                      <span className="search-row-form"> {highlight(m[2], debounced)}</span>
-                    </>
-                  );
-                })()}
-              </span>
-              {/* Typing is the fastest way to tell near-identical forms apart
-                  while scanning; icons carry it without stealing name width. */}
-              <span className="search-row-meta">
-                {r.species.types.map((t, ti) => (
-                  <span
-                    key={t}
-                    // Chips pop on engage, the second a beat after the first.
-                    className="search-tile-type transition-transform duration-(--dur-2) ease-spring delay-(--chip-delay) group-aria-selected/tile:-translate-y-px group-aria-selected/tile:scale-110 motion-reduce:transition-none motion-reduce:group-aria-selected/tile:translate-none motion-reduce:group-aria-selected/tile:scale-none"
-                    style={{ ['--type' as string]: `var(--type-${t})`, ['--chip-delay' as string]: `${ti * 40}ms` }}
-                  >
-                    <TypeIcon type={t} size={14} />
-                  </span>
-                ))}
-              </span>
-            </li>
-            );
-          })}
+              r={r}
+              i={first + wi}
+              optionId={`${id}-opt-${r.ref}`}
+              active={first + wi === active}
+              query={debounced}
+              // By place in the list, not in the window, so scrolling does not change it and re-render the tile.
+              delay={Math.min(first + wi, STAGGER_CAP) * STAGGER_MS}
+              onPick={pick}
+              onHover={setActiveIndex}
+            />
+          ))}
         </ul>
         </div>
         {/* Nothing matched. Say so, and name the species we hold out if that

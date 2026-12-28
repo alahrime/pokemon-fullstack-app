@@ -293,7 +293,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  const value = useMemo<AppStateContextValue>(() => {
+  // Made once, so a callback or memo that depends on one of these is not rebuilt on every change of state.
+  const actions = useMemo<Omit<AppStateContextValue, 'state'>>(() => {
     const set = <K extends keyof AppStateShape>(key: K, v: AppStateShape[K]) =>
       setState((s) => ({ ...s, [key]: v }));
     const patch = (partial: Partial<AppStateShape>) => setState((s) => {
@@ -306,8 +307,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     });
     const bumpIv = (key: keyof IV, delta: number) =>
       setState((s) => ({ ...s, iv: { ...s.iv, [key]: Math.max(0, Math.min(15, s.iv[key] + delta)) } }));
-    return { state, set, patch, bumpIv };
-  }, [state]);
+    return { set, patch, bumpIv };
+  }, []);
+  const value = useMemo<AppStateContextValue>(() => ({ state, ...actions }), [state, actions]);
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;
 }

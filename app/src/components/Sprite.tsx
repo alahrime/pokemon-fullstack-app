@@ -79,6 +79,7 @@ export function Sprite({
           src={src}
           alt=""
           loading="lazy"
+          decoding="async"
           width={size}
           height={size}
           onError={() => setStage((s) => (s < 2 ? ((s + 1) as 0 | 1 | 2) : s))}

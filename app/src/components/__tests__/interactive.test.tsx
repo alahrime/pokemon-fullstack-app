@@ -41,15 +41,15 @@ describe('App shell', () => {
     // anything and the assertion would pass however broken the brand was.
     expect(container.querySelector('.landing-board-wrap')).toBeTruthy();
   });
-  it('keeps the species picker on the Report rather than in the nav', () => {
+  it('keeps the species picker on the Report rather than in the nav', async () => {
     // It sat in the nav and was inert on four of the six screens, since only
     // the Report reads `state.species`. It now leads the Report's Analysis
     // row, beside the readouts it changes.
     const { container } = renderApp(<App />);
     expect(container.querySelector('.nav .report-search')).toBeNull();
     goTo(container, 'Report');
+    await waitFor(() => expect(container.querySelector('.report-search'), 'the Report must carry the picker').toBeTruthy());
     const search = container.querySelector('.report-search');
-    expect(search, 'the Report must carry the picker').toBeTruthy();
     expect(container.querySelector('.nav')!.contains(search!)).toBe(false);
   });
   it('pins a phone copy of the picker on the Report that changes the Pokémon and scrolls to its card', async () => {
@@ -58,8 +58,8 @@ describe('App shell', () => {
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     const { container } = renderApp(<App />);
     goTo(container, 'Report');
+    await waitFor(() => expect(container.querySelector('.report-search-bar input'), 'the pinned picker must exist').toBeTruthy());
     const input = container.querySelector('.report-search-bar input') as HTMLInputElement;
-    expect(input, 'the pinned picker must exist').toBeTruthy();
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: 'medicham' } });
     const row = await waitFor(() => {

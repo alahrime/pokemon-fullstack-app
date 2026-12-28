@@ -89,6 +89,8 @@ async function mountApp() {
   await act(async () => {
     view = render(<App />);
   });
+  // The dock is its own chunk, fetched once there is an account to show it for.
+  await waitFor(() => expect(view.container.querySelector('.chat-dock')).toBeTruthy());
   return view;
 }
 

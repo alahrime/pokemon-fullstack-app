@@ -120,3 +120,22 @@ describe('SpeciesSearch results grid', () => {
     if (ad) expect(document.getElementById(ad)).not.toBeNull();
   });
 });
+
+describe('dealing the board', () => {
+  it('mounts one row at first, then the visible rows, then the overscan once they have arrived', async () => {
+    // jsdom's 0-high list reads as scrolled past its first tile, which mounts everything at once.
+    const height = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+    try {
+      const { container, cols } = open();
+      const rows = () => container.querySelectorAll('.search-tile').length / cols;
+      const entering = () => !!container.querySelector('.search-grid.is-entering');
+      expect(rows()).toBe(1);
+      await waitFor(() => expect(rows()).toBe(4));
+      expect(entering()).toBe(true);
+      await waitFor(() => expect(entering()).toBe(false), { timeout: 5000 });
+      expect(rows()).toBeGreaterThan(4);
+    } finally {
+      height.mockRestore();
+    }
+  });
+});

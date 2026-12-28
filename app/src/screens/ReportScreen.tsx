@@ -1,6 +1,7 @@
 import { flushSync } from 'react-dom';
 import { useEffect, useMemo, useState } from 'react';
 import { leaguePatch, useAppState } from '../state/AppState';
+import { useRankedOpponents } from '../state/useRankedOpponents';
 import { LeagueVerdicts } from '../components/LeagueVerdicts';
 import { EvolutionLine } from '../components/EvolutionLine';
 import { SPECIES_BY_ID, makeRef, parseRef, LEAGUE_BY_ID } from '../lib/data';
@@ -14,7 +15,6 @@ import {
   getEntry,
   opponentInfo,
   paletteFor,
-  rankedOpponents,
   rulersFor,
   scenarioMatrix,
   verdictLine,
@@ -72,10 +72,7 @@ function FullReport() {
   const relevanceKind = viz === 'heat' && colorBy !== 'rank' ? colorBy : 'either';
   // The scan finds far more decidable matchups than fit on screen. Keep the
   // full slate for selection validity and show a rotating window of it.
-  const relevance = useMemo(
-    () => rankedOpponents(ref, league, moveIdx, relevanceKind, Infinity, chargeIds, bestBuddy),
-    [ref, league, moveIdx, relevanceKind, chargeIds, bestBuddy],
-  );
+  const { relevance, scanning } = useRankedOpponents(ref, league, moveIdx, relevanceKind, chargeIds, bestBuddy);
   const opponents = useMemo(() => relevance.map((r) => r.info), [relevance]);
 
   // Sorted by whichever metric is selected, then paged. The scan finds ~48
@@ -139,7 +136,8 @@ function FullReport() {
     [sorted, page, pageSize],
   );
 
-  const effectiveOppId = opponents.some((o) => o.id === oppId) ? oppId : (opponents[0]?.id ?? oppId);
+  // While the scan runs there is no slate to check against, so the opponent stands.
+  const effectiveOppId = scanning || opponents.some((o) => o.id === oppId) ? oppId : (opponents[0]?.id ?? oppId);
   useEffect(() => {
     if (effectiveOppId !== oppId) set('oppId', effectiveOppId);
   }, [effectiveOppId, oppId, set]);
@@ -521,6 +519,7 @@ function FullReport() {
                   <>
                     <OpponentGrid
                       items={visible}
+                      scanning={scanning}
                       page={page}
                       pageCount={pageCount}
                       total={sorted.length}

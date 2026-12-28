@@ -8,6 +8,7 @@ import { SpeciesSearch } from './SpeciesSearch';
 import { NotificationBell } from './NotificationBell';
 import { ThemeMenu } from './ThemeMenu';
 import { ShinyStar } from './ShinyStar';
+import { preloadScreen } from '../screens/chunks';
 
 /** Hover intent: long enough that sweeping the pointer across the bar does not flash the panel. */
 const OPEN_MS = 90;
@@ -23,6 +24,8 @@ function ScreenTile({ d, lit, badge, onGo, compact = false }: { d: ScreenDef; li
       data-screen={d.id}
       style={{ ['--tab-hue' as string]: d.hue }}
       aria-current={lit ? 'page' : undefined}
+      onPointerEnter={() => preloadScreen(d.id)}
+      onFocus={() => preloadScreen(d.id)}
       onClick={onGo}
       title={d.blurb}
     >

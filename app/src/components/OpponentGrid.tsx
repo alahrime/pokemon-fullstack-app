@@ -19,6 +19,7 @@ import { SwordIcon } from './Icons';
 
 export function OpponentGrid({
   items,
+  scanning = false,
   page,
   pageCount,
   total,
@@ -33,6 +34,8 @@ export function OpponentGrid({
   onBattle,
 }: {
   items: OpponentRelevance[];
+  /** The league is still being scanned: hold the board's space until `items` arrive. */
+  scanning?: boolean;
   page: number;
   pageCount: number;
   total: number;
@@ -80,6 +83,12 @@ export function OpponentGrid({
         unit="matchups"
         className="pager-top"
       />
+
+      {scanning && (
+        <div className="opp-board" role="status" aria-label="Scanning the league for matchups">
+          {Array.from({ length: pageSize }, (_, i) => <span key={i} className="opp-ghost" />)}
+        </div>
+      )}
 
       {/* Keyed on the window so a new page of opponents arrives rather than
           appearing. --i on each cell is what staggers it. */}

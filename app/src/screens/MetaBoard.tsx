@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useAppState } from '../state/AppState';
 import { LEAGUE_BY_ID, parseRef, ratedFastIdx, speciesOf } from '../lib/data';
 import { defaultSpreadFor } from '../lib/engine';
@@ -59,8 +59,13 @@ function useDeckCols() {
  */
 export default function MetaBoard() {
   const { state, patch } = useAppState();
-  const { league, megas, deckQuery } = state;
-  const [cat, setCat] = useState<CategoryId>('overall');
+  const { deckQuery } = state;
+  const [role, setRole] = useState<CategoryId>('overall');
+  // Re-dealing the deck is the heaviest render on the page. Deferred, the button pressed lights at once and the cards
+  // follow, and a second press before they land replaces the first instead of queueing behind it.
+  const league = useDeferredValue(state.league);
+  const megas = useDeferredValue(state.megas);
+  const cat = useDeferredValue(role);
   const [view, setView] = useState<View>('cards');
   /** The open dossier's shield view, kept while walking from one Pokémon to the next. The board itself reads the average. */
   const [shields, setShields] = useState<ShieldView>('avg');
@@ -163,7 +168,7 @@ export default function MetaBoard() {
         <div className="meta-control is-role">
           <SegGroup className="seg-lit meta-roles" label="Role">
             {CATEGORIES.map((c) => (
-              <SegButton key={c.id} active={cat === c.id} onClick={() => { setCat(c.id); setDeals(1); }} title={c.blurb}>
+              <SegButton key={c.id} active={role === c.id} onClick={() => { setRole(c.id); setDeals(1); }} title={c.blurb}>
                 <RoleIcon id={c.id} />
                 {c.label}
               </SegButton>

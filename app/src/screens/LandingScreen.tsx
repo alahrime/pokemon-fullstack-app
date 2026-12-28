@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { useAppState } from '../state/AppState';
 import { LoadingPanel } from '../components/Hud';
 import { LEAGUE_BY_ID } from '../lib/data';
-import { lazyChunk } from '../lib/lazyChunk';
+import { MetaBoard } from './chunks';
 
 /**
  * The way in: the live meta, not a splash.
@@ -15,8 +15,6 @@ import { lazyChunk } from '../lib/lazyChunk';
  * The board is its own chunk because it reads rankings.json, which must stay
  * out of the entry chunk.
  */
-const MetaBoard = lazyChunk(() => import('./MetaBoard'));
-
 export function LandingScreen() {
   const { state } = useAppState();
   return (

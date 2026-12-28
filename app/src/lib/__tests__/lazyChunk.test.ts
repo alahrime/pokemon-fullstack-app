@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isChunkError, recoverChunk } from '../lazyChunk';
+import { createElement, Suspense } from 'react';
+import { render, screen } from '@testing-library/react';
+import { isChunkError, lazyChunk, recoverChunk } from '../lazyChunk';
 
 // The message each engine gives when a stale deploy's chunk comes back as index.html.
 const stale = new TypeError('Failed to fetch dynamically imported module: https://x/assets/RankingsScreen-abc.js');
@@ -31,5 +33,30 @@ describe('recoverChunk', () => {
     const e = new Error('render bug');
     expect(() => recoverChunk(e)).toThrow(e);
     expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe('lazyChunk preload', () => {
+  const show = (C: ReturnType<typeof lazyChunk>) =>
+    render(createElement(Suspense, { fallback: 'loading' }, createElement(C)));
+
+  it('renders a preloaded component at once, without its fallback', async () => {
+    const load = vi.fn(async () => ({ default: () => createElement('p', null, 'ready') }));
+    const C = lazyChunk(load);
+    await C.preload();
+    await C.preload();
+    show(C);
+    expect(screen.getByText('ready')).toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('swallows a failed preload and loads again when the component is rendered', async () => {
+    const load = vi.fn()
+      .mockRejectedValueOnce(stale)
+      .mockResolvedValue({ default: () => createElement('p', null, 'second try') });
+    const C = lazyChunk(load);
+    await C.preload();
+    show(C);
+    expect(await screen.findByText('second try')).toBeInTheDocument();
   });
 });

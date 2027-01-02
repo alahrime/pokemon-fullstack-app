@@ -286,7 +286,7 @@ function FullReport() {
         <span className="report-wash" aria-hidden="true" />
         {/* Phones only (CSS): one column puts the search below the hero, the
             roll and its table, two screens down. This copy is pinned under the
-            slim nav instead, and picking scrolls the new Pokémon's card, roll
+            top bar instead, and picking scrolls the new Pokémon's card, roll
             and every-league panel up under it. The column's own search hides there. */}
         <div className="report-search-bar">
           {pageTabs}

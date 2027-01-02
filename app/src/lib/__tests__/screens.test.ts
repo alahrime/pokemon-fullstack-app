@@ -16,11 +16,10 @@ describe('screen table', () => {
   it('draws hues from the type palette rather than inventing a second scheme', () => {
     for (const s of SCREEN_DEFS) expect(s.hue).toMatch(/^var\(--type-[a-z]+\)$/);
   });
-  it('gives every screen a label, kicker, glyph and blurb', () => {
+  it('gives every screen a label, kicker and blurb', () => {
     for (const s of SCREEN_DEFS) {
       expect(s.label.length).toBeGreaterThan(0);
       expect(s.kicker.length).toBeGreaterThan(0);
-      expect(s.glyph.length).toBeGreaterThan(0);
       expect(s.blurb.length).toBeGreaterThan(10);
     }
   });

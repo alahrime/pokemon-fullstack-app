@@ -264,7 +264,7 @@
    the two tiers below are measured against the three tabs, nothing else. */
 /* Up to 1023px, the header's league tabs only: with the names the signed-in header needs ~1000px and wrapped to two
    rows (~130px tall). The emblems alone tell the leagues apart (the phone league rows already rely on that); the
-   button's aria-label and title keep the name. On touch below 821 the slim bar carries the tabs instead, names included. */
+   button's aria-label and title keep the name. */
 @media (max-width: 1023px) {
   .nav-right .league-tab-text { display: none; }
   .nav-right .league-tab { padding: 7px 8px; gap: 0; }

@@ -2,24 +2,16 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { fireEvent } from '@testing-library/react';
 import { renderApp } from '../../test/render';
 import App from '../../App';
-import { SECTIONS, railScreens } from '../../lib/screens';
 
 beforeEach(() => localStorage.clear());
 
 describe('the command bar', () => {
-  it('opens the whole map from any section, every screen one click away', () => {
+  it('holds tools only: the destinations are in the one list beside it', () => {
     const { container } = renderApp(<App />);
-    const play = container.querySelector('.nav-section[data-section="play"]')!;
-    fireEvent.keyDown(play, { key: 'ArrowDown' });
-    const mega = container.querySelector('.nav-mega')!;
-    expect(mega).toBeTruthy();
-    const expected = SECTIONS.flatMap((s) => railScreens(s).map((d) => d.id));
-    expect([...mega.querySelectorAll('.nav-tile')].map((t) => t.getAttribute('data-screen'))).toEqual(expected);
-    expect(mega.querySelector('.nav-mega-col.is-hot .nav-mega-title')!.textContent).toBe('Play');
-    // Straight from the landing page to a screen in another section.
-    fireEvent.click(mega.querySelector('.nav-tile[data-screen="moves"]')!);
-    expect(container.querySelector('.nav-mega')).toBeNull();
-    expect(container.querySelector('.nav-tab.is-active')!.textContent).toMatch(/Moves/);
+    expect(container.querySelector('.nav [data-screen]')).toBeNull();
+    // Straight from the landing page to any screen, in one click.
+    fireEvent.click(container.querySelector('.nav-tab[data-screen="cpiv"]')!);
+    expect(container.querySelector('.nav-tab.is-active')!.textContent).toMatch(/CP → IV/);
   });
 
   it('opens a filterable launcher with Ctrl K, and Enter goes to the first match', () => {

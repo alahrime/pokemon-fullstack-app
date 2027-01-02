@@ -81,9 +81,10 @@
 
   /* — layout — */
   --shell-max: 1440px;
-  --rail-w: 11rem;
-  /* Measured: the sticky .nav is 76px tall at 1440 wide. */
+  /* The sidebar, the sticky top bar, and the phone's bottom bar. nav.css sets each per width. */
+  --side-w: 200px;
   --nav-h: 76px;
+  --tabbar-h: 0px;
 }
 
 /* Reduced motion: collapse every duration to zero at the source rather than

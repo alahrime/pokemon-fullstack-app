@@ -46,15 +46,6 @@
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
   box-shadow: 0 0 10px var(--color-accent);
 }
-.cmd-sections { display: flex; align-items: stretch; gap: var(--space-1); }
-.nav-section-caret {
-  font-size: 9px;
-  opacity: 0.55;
-  transition: transform var(--dur-2) var(--ease-out), opacity var(--dur-2) var(--ease-out);
-}
-.nav-section.is-hot { color: var(--color-text); background: color-mix(in oklab, var(--tab-hue) 14%, transparent); }
-.nav-section.is-hot .nav-section-caret { transform: rotate(180deg); opacity: 1; }
-
 .cmd-launch {
   display: inline-flex;
   align-items: center;
@@ -81,68 +72,21 @@
   border: var(--border-hairline) solid var(--rule-hairline);
   background: var(--surface-1);
 }
-/* The pinned bar above it already holds the leagues here, so the rest folds to two rows: who and what, then where to. */
-@media (max-width: 640px) and (hover: none) {
-  .cmd-nav { gap: 2px var(--space-2); padding-block: 6px; }
-  .cmd-nav .nav-right { order: 1; }
-  .cmd-nav .cmd-sections { order: 2; flex: 1 1 0; }
-  .cmd-nav .cmd-launch { order: 3; }
-}
-@media (max-width: 1180px) { .cmd-launch-label, .cmd-launch-kbd { display: none; } }
-
 /* The home page's search for any Pokémon: it takes whatever width the rest leaves. */
 .nav-search { flex: 1 1 140px; min-width: 0; max-width: 620px; }
-/* One row for as long as it can be: the board's deck pins itself at --nav-h, so a bar that wraps covers it. The
-   launcher's words go first, then the account's and the carets; each still has its name for a screen reader. */
+/* One row for as long as it can be: the board's controls pin themselves at --nav-h, so a bar that wraps covers them.
+   The launcher's words go first. */
 @media (max-width: 1640px) { .has-search :is(.cmd-launch-label, .cmd-launch-kbd) { display: none; } }
-@media (max-width: 1400px) { .has-search :is(.nav-account-label, .nav-section-caret) { display: none; } }
-/* No room beside the rest: a row of its own, and the deck stops pinning. */
-@media (max-width: 1190px) {
+@media (max-width: 1400px) { .has-search .nav-account-label { display: none; } }
+/* No room beside the rest: a row of its own, and the controls stop pinning. */
+@media (max-width: 1199px), (max-height: 500px) {
   .nav-search { order: 4; flex: 1 0 100%; max-width: none; }
   .meta-board .meta-controls { position: relative; top: auto; }
-}
-
-/* The map: every section at once, hung from the bar. Overlays the page —
-   opening it never moves anything beneath. */
-.nav-mega {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  z-index: 60;
-  padding: var(--space-3) var(--space-4) var(--space-5);
-  /* Opaque: a backdrop-filter nested inside the bar's own one does not render,
-     so glass here would show the page through the panel. */
-  background: var(--surface-1);
-  border-bottom: var(--border-hairline) solid var(--rule-strong);
-  box-shadow: 0 24px 48px -24px rgb(0 0 0 / 0.55);
-  animation: cmd-drop var(--dur-3) var(--ease-out) both;
 }
 @keyframes cmd-drop {
   from { opacity: 0; transform: translateY(-6px); }
   to { opacity: 1; transform: none; }
 }
-.nav-mega-inner {
-  max-width: var(--shell-max);
-  margin: 0 auto;
-  display: grid;
-  grid-template-columns: 1.15fr 1fr 1.4fr;
-  gap: var(--space-5);
-}
-.nav-mega-col {
-  padding: var(--space-3);
-  border: var(--border-hairline) solid transparent;
-  transition: border-color var(--dur-2) var(--ease-out), background var(--dur-2) var(--ease-out);
-}
-.nav-mega-col.is-hot {
-  border-color: color-mix(in oklab, var(--tab-hue) 45%, transparent);
-  background: linear-gradient(180deg, color-mix(in oklab, var(--tab-hue) 9%, transparent), transparent 70%);
-}
-.nav-mega-head { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-3); }
-.nav-mega-glyph { color: var(--tab-hue); font-size: var(--text-lg); }
-.nav-mega-title { font-family: var(--font-heading); font-weight: var(--font-heading-weight); font-size: var(--text-lg); }
-.nav-mega-blurb { font-size: var(--text-xs); color: var(--text-faint); }
-.nav-mega-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--space-2); }
 
 .nav-tile {
   position: relative;
@@ -166,7 +110,7 @@
   transform: translateX(2px);
 }
 .nav-tile.is-active { border-left-color: var(--tab-hue); background: color-mix(in oklab, var(--tab-hue) 20%, var(--surface-2)); }
-.nav-tile-glyph { color: var(--tab-hue); font-size: 20px; line-height: 1.2; width: 1.3em; text-align: center; }
+.nav-tile-glyph { color: var(--tab-hue); padding-top: 2px; }
 .nav-tile-text { display: grid; gap: 1px; min-width: 0; }
 .nav-tile-kicker { font-family: var(--font-mono); font-size: var(--text-2xs); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: color-mix(in oklab, var(--tab-hue) 70%, var(--text-muted)); }
 .nav-tile-label { font-weight: 700; font-size: var(--text-md); }
@@ -194,7 +138,7 @@
   padding: var(--space-3) var(--space-4);
   border-bottom: var(--border-hairline) solid var(--rule-hairline);
 }
-.launcher-glyph { color: var(--color-accent); font-size: 20px; }
+.launcher-glyph { color: var(--color-accent); }
 .launcher-input {
   flex: 1;
   min-width: 0;
@@ -210,10 +154,6 @@
 .launcher-group-label { color: color-mix(in oklab, var(--tab-hue) 70%, var(--text-muted)); margin-bottom: var(--space-2); }
 .launcher-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-2); }
 .launcher-empty { padding: var(--space-6); text-align: center; }
-
-@media (max-width: 900px) {
-  .nav-mega-inner { grid-template-columns: 1fr; }
-}
 
 /* ── board ───────────────────────────────────────────────────────────────── */
 /* Past the reading width of the other screens: a deck of cards uses a wide
@@ -384,11 +324,14 @@
 .meta-share-seg.is-hot { transform: translateY(-2px); }
 
 /* Out of width: the role marks go before the deck takes a second row. */
-@media (max-width: 1420px) { .meta-roles .icon-svg { display: none; } }
-@media (max-width: 1180px) { .meta-control.is-role { flex-basis: 100%; } .meta-roles .icon-svg { display: block; } }
+/* These two count the 200px sidebar that shares the window from 1200 up. */
+@media (max-width: 1620px) { .meta-roles .icon-svg { display: none; } }
+@media (max-width: 1380px) { .meta-control.is-role { flex-basis: 100%; } .meta-roles .icon-svg { display: block; } }
 @media (max-width: 860px) {
   .meta-controls { position: relative; top: auto; }
   .meta-control .seg-btn { min-height: 40px; }
+}
+@media (max-width: 1300px) {
   .meta-share { flex-wrap: wrap; justify-content: space-between; }
   /* Largest share first, so what runs off the end is the smallest; it scrolls. */
   .meta-share-bar { position: relative; order: 3; flex: 1 0 100%; overflow-x: auto; scrollbar-width: none; }

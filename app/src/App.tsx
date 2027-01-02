@@ -1,7 +1,6 @@
 import { Suspense, useEffect } from 'react';
 import { isChunkError, lazyChunk } from './lib/lazyChunk';
-import { AppStateProvider, useAppState } from './state/AppState';
-import { sectionOf } from './lib/screens';
+import { AppStateProvider, useAppState, type Screen } from './state/AppState';
 import { ThemeProvider } from './state/ThemeContext';
 import { SessionProvider, useSession } from './state/SessionContext';
 import { ChannelListProvider } from './state/ChannelListContext';
@@ -12,7 +11,8 @@ import { Toaster } from './components/Toaster';
 import { HudGround, LoadingPanel } from './components/Hud';
 import { SiteFooter } from './components/SiteFooter';
 import { CommandNav } from './components/CommandNav';
-import { SectionRail } from './components/SectionRail';
+import { SideNav } from './components/SideNav';
+import { TabBar } from './components/TabBar';
 import { useBadges } from './state/useBadges';
 import { LandingScreen } from './screens/LandingScreen';
 import {
@@ -126,7 +126,7 @@ function Shell() {
   const { user } = useSession();
   const badges = useBadges();
   useEffect(preloadWhenIdle, []);
-  const section = sectionOf(state.screen);
+  const go = (s: Screen) => patch({ screen: s, activeTournamentId: null });
   // The landing page runs its own full-bleed layout, so the shell's reading
   // measure and padding would fight it.
   const wide = state.screen === 'landing';
@@ -134,11 +134,11 @@ function Shell() {
     <div className="flex min-h-screen flex-col font-(family-name:--font-body)">
       <HudGround />
       <div className="hud-content contents">
-        <CommandNav badges={badges} />
-        <div className={wide ? 'relative z-[2] w-full' : `shell mx-auto w-full px-6 pt-6 pb-16${section ? ' has-rail' : ''}`}>
-          {section && (
-            <SectionRail section={section} screen={state.screen} badges={badges} onGo={(s) => patch({ screen: s, activeTournamentId: null })} />
-          )}
+        <div className="app-frame">
+        <SideNav screen={state.screen} badges={badges} onGo={go} />
+        <div className="app-main">
+        <CommandNav badges={badges} onGo={go} />
+        <div className={wide ? 'relative z-[2] w-full' : 'shell mx-auto w-full px-6 pt-6 pb-16'}>
           <div
             key={state.screen}
             className={`screen-enter relative z-[2] min-w-0 ${wide ? 'max-w-none p-0' : ''}`}
@@ -147,7 +147,7 @@ function Shell() {
             <ErrorBoundary fallback={(e, reset) => (
               <div className="panel" role="alert">
                 <div className="hud-label">This screen hit an error</div>
-                <p className="text-muted">Pick another screen above, or try this one again. ({e.message})</p>
+                <p className="text-muted">Pick another screen from the menu, or try this one again. ({e.message})</p>
                 <button type="button" className="btn" onClick={isChunkError(e) ? () => window.location.reload() : reset}>Try again</button>
               </div>
             )}>
@@ -156,12 +156,15 @@ function Shell() {
           </div>
         </div>
         <SiteFooter />
+        </div>
+        </div>
+        <TabBar screen={state.screen} badges={badges} onGo={go} />
         {/* A SIBLING of the `key={state.screen}` div above, not a child of
             it — that `key` forces React to tear the whole subtree down and
             rebuild it on every navigation, which would destroy every open
             pane, every draft, and every live `subscribeToChannel` the dock
             holds the instant someone clicked a different nav tab. Mounted
-            here instead, `ChatDock` survives navigation exactly as `Nav` and
+            here instead, `ChatDock` survives navigation exactly as `SideNav` and
             `SiteFooter` already do, which is the entire premise of a dock
             that "rides on top of whatever page you are on" rather than being
             its own page. See `ChatDock`'s own doc comment. */}

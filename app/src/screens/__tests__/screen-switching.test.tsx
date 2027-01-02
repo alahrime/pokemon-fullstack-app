@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, act, fireEvent, cleanup, type RenderResult } from '@testing-library/react';
 import type { Session } from '@supabase/supabase-js';
-import { SECTIONS, SCREEN_DEFS } from '../../lib/screens';
+import { SECTIONS } from '../../lib/screens';
 
 /**
  * Every way between screens, signed in and out: each section and its rail screens, Account, the home page, and
@@ -53,8 +53,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 
-/** The places a person can go from the top bar and the section rails. */
-const label = (id: string) => SCREEN_DEFS.find((d) => d.id === id)!.label;
+/** The places a person can go from the sidebar and the top bar. */
 const RAIL = SECTIONS.flatMap((s) => s.screens.filter((id) => id !== 'match' && id !== 'player').map((id) => ({ section: s.id, id })));
 
 async function hop(c: HTMLElement, to: { section?: string; id?: string; account?: boolean; home?: boolean }, trail: string[]) {
@@ -63,14 +62,12 @@ async function hop(c: HTMLElement, to: { section?: string; id?: string; account?
   await act(async () => {
     if (to.account) fireEvent.click(c.querySelector('.nav-account')!);
     else if (to.home) fireEvent.click(c.querySelector('.nav-brand')!);
-    else fireEvent.click(c.querySelector(`.nav-section[data-section="${to.section}"]`)!);
+    else {
+      // A section alone stands for its lead screen: the sidebar lists screens, not sections.
+      const id = to.id ?? SECTIONS.find((x) => x.id === to.section)!.screens[0];
+      fireEvent.click(c.querySelector(`.nav-tab[data-screen="${id}"]`)!);
+    }
   });
-  if (to.id) {
-    // The section's rail renders after the section click commits.
-    const tab = [...c.querySelectorAll('.nav-tab')].find((t) => t.textContent?.includes(label(to.id!)));
-    expect(tab, `no rail tab for ${to.id}`).toBeTruthy();
-    await act(async () => { fireEvent.click(tab!); });
-  }
   // Lazy screens: wait for the real screen, not its "Loading…" fallback, so the hop is actually exercised.
   for (let i = 0; i < 200 && c.querySelector('.lazy-fallback'); i++) await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
   expect(c.querySelector('.lazy-fallback'), `still loading after ${trail.join(' → ')}`).toBeNull();

@@ -631,7 +631,7 @@ function SingleBattle() {
         blurb="Head-to-head PvP simulation. Point at the timeline to scrub through the fight; Options holds starting HP, energy, baiting and stat stages."
       />
       <BattleModeTabs />
-      {/* Phones only (CSS), pinned under the slim nav: both Pokémon and how
+      {/* Phones only (CSS), pinned under the top bar: both Pokémon and how
           the battle stands at the turn shown stay in view while either side is
           edited below. */}
       <div className="bt-versus" role="group" aria-label="Matchup">

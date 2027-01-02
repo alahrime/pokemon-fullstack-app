@@ -1,26 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { leaguePatch, useAppState, type Screen } from '../state/AppState';
-import { SECTIONS, SCREEN_DEFS, railIdOf, railScreens, sectionOf, type ScreenDef, type SectionDef } from '../lib/screens';
+import { SECTIONS, SCREEN_DEFS, railIdOf, sectionOf, type ScreenDef } from '../lib/screens';
 import type { Badges } from '../lib/badges';
 import { LeagueTabs } from './LeagueTabs';
 import { SpeciesSearch } from './SpeciesSearch';
 import { NotificationBell } from './NotificationBell';
 import { ThemeMenu } from './ThemeMenu';
 import { ShinyStar } from './ShinyStar';
+import { Brand } from './Brand';
+import { ScreenIcon } from './ScreenIcon';
 import { preloadScreen } from '../screens/chunks';
-
-/** Hover intent: long enough that sweeping the pointer across the bar does not flash the panel. */
-const OPEN_MS = 90;
-const CLOSE_MS = 180;
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
-function ScreenTile({ d, lit, badge, onGo, compact = false }: { d: ScreenDef; lit: boolean; badge?: number; onGo: () => void; compact?: boolean }) {
+function ScreenTile({ d, lit, badge, onGo }: { d: ScreenDef; lit: boolean; badge?: number; onGo: () => void }) {
   return (
     <button
       type="button"
-      className={`nav-tile${lit ? ' is-active' : ''}${compact ? ' is-compact' : ''}`}
+      className={`nav-tile${lit ? ' is-active' : ''}`}
       data-screen={d.id}
       style={{ ['--tab-hue' as string]: d.hue }}
       aria-current={lit ? 'page' : undefined}
@@ -29,53 +27,14 @@ function ScreenTile({ d, lit, badge, onGo, compact = false }: { d: ScreenDef; li
       onClick={onGo}
       title={d.blurb}
     >
-      <span className="nav-tile-glyph" aria-hidden="true">{d.glyph}</span>
+      <span className="nav-tile-glyph"><ScreenIcon id={d.id} size={22} /></span>
       <span className="nav-tile-text">
         <span className="nav-tile-kicker">{d.kicker}</span>
         <span className="nav-tile-label">{d.label}</span>
-        {!compact && <span className="nav-tile-blurb">{d.blurb}</span>}
+        <span className="nav-tile-blurb">{d.blurb}</span>
       </span>
       {badge ? <span className="nav-badge" aria-label={`${badge} waiting`}>{badge}</span> : null}
     </button>
-  );
-}
-
-/**
- * Every section at once, opened from any section trigger.
- *
- * The old bar showed three words and hid the sixteen screens behind them until
- * one was clicked — so reaching Moves from Chat took two page loads. Here,
- * pointing at any section opens the whole map, with the one pointed at lit, and
- * every screen is one click from wherever you are.
- */
-function MegaPanel({ hot, screen, badges, onGo, onEnter, onLeave }: {
-  hot: SectionDef['id'];
-  screen: Screen;
-  badges: Badges;
-  onGo: (s: Screen) => void;
-  onEnter: () => void;
-  onLeave: () => void;
-}) {
-  const lit = railIdOf(screen);
-  return (
-    <div className="nav-mega" role="region" aria-label="All screens" onPointerEnter={onEnter} onPointerLeave={onLeave}>
-      <div className="nav-mega-inner">
-        {SECTIONS.map((s) => (
-          <div key={s.id} className={`nav-mega-col${hot === s.id ? ' is-hot' : ''}`} style={{ ['--tab-hue' as string]: s.hue }}>
-            <div className="nav-mega-head">
-              <span className="nav-mega-glyph" aria-hidden="true">{s.glyph}</span>
-              <span className="nav-mega-title">{s.label}</span>
-              <span className="nav-mega-blurb">{s.blurb}</span>
-            </div>
-            <div className="nav-mega-tiles">
-              {railScreens(s).map((d) => (
-                <ScreenTile key={d.id} d={d} lit={lit === d.id} badge={badges[d.id]} onGo={() => onGo(d.id)} />
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
   );
 }
 
@@ -85,8 +44,7 @@ const LAUNCHABLE = SCREEN_DEFS.filter((d) => d.id !== 'match' && d.id !== 'playe
 /**
  * A command palette over the whole app: type to filter, arrows to move, Enter to go.
  *
- * Opened from the bar's launcher or with Ctrl/⌘ K from anywhere. It is the
- * phone's way to every screen too, where there is no hover to open the panel.
+ * Opened from the bar's launcher or with Ctrl/⌘ K from anywhere.
  */
 function Launcher({ screen, badges, onGo, onClose }: { screen: Screen; badges: Badges; onGo: (s: Screen) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
@@ -123,7 +81,7 @@ function Launcher({ screen, badges, onGo, onClose }: { screen: Screen; badges: B
     <div className="modal-scrim launcher-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="launcher" role="dialog" aria-modal="true" aria-label="Go to a screen" onKeyDown={onKey}>
         <div className="launcher-field">
-          <span className="launcher-glyph" aria-hidden="true">⌕</span>
+          <span className="launcher-glyph"><ScreenIcon id="search" size={22} /></span>
           <input
             ref={input}
             className="launcher-input"
@@ -160,98 +118,46 @@ function Launcher({ screen, badges, onGo, onClose }: { screen: Screen; badges: B
 }
 
 /**
- * The top bar: a glass command strip.
+ * The top bar: tools, not destinations.
  *
- * Brand, the three sections (click goes to the section's first screen; point
- * at or focus any of them and the whole map opens beneath), a launcher with a
- * keyboard shortcut, and the league, account, alerts and theme on the right.
- * The underline rail takes the hue of the section you are in, so where you are
- * reads from the corner of the eye.
+ * Every screen is in `SideNav` (or `TabBar` on a phone); this holds what acts
+ * on the page you are on — search, league, account, alerts and theme — and the
+ * launcher for anyone who would rather type. Its underline takes the hue of the
+ * section you are in.
  */
-/** `badges` comes from the shell, which already holds the one live subscription they need. */
-export function CommandNav({ badges }: { badges: Badges }) {
+export function CommandNav({ badges, onGo }: {
+  /** From the shell, which already holds the one live subscription they need. */
+  badges: Badges;
+  onGo: (s: Screen) => void;
+}) {
   const { state, patch } = useAppState();
-  const current = sectionOf(state.screen);
-  const [hot, setHot] = useState<SectionDef['id'] | null>(null);
   const [launch, setLaunch] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const bar = useRef<HTMLDivElement>(null);
+  const go = (s: Screen) => { setLaunch(false); onGo(s); };
 
-  const clear = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
-  const openSoon = (id: SectionDef['id']) => { clear(); timer.current = setTimeout(() => setHot(id), hot ? 0 : OPEN_MS); };
-  const closeSoon = () => { clear(); timer.current = setTimeout(() => setHot(null), CLOSE_MS); };
-  useEffect(() => clear, []);
-
-  const go = useCallback((s: Screen) => {
-    clear();
-    setHot(null);
-    setLaunch(false);
-    patch({ screen: s, activeTournamentId: null });
-  }, [patch]);
-
-  // Ctrl/⌘ K from anywhere; Escape folds the panel.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setHot(null); setLaunch((v) => !v); }
-      else if (e.key === 'Escape') setHot(null);
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setLaunch((v) => !v); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Focus leaving the bar and its panel closes the panel.
-  const onBlur = (e: React.FocusEvent) => {
-    if (!bar.current?.contains(e.relatedTarget as Node | null)) setHot(null);
-  };
-
-  const leagues = <LeagueTabs value={state.league} onChange={(id) => patch(leaguePatch(id, null))} />;
   return (
     <>
-      <div className="nav-slim">{leagues}</div>
       <div
-        ref={bar}
-        className={`nav cmd-nav flex-wrap ${hot ? 'is-open' : ''}${state.screen === 'landing' ? ' has-search' : ''}`}
-        style={{ ['--section-hue' as string]: current?.hue ?? 'var(--color-accent)' }}
-        onBlur={onBlur}
+        className={`nav cmd-nav ${state.screen === 'landing' ? ' has-search' : ''}`}
+        style={{ ['--section-hue' as string]: sectionOf(state.screen)?.hue ?? 'var(--color-accent)' }}
       >
-        <button className="nav-brand" onClick={() => patch({ screen: 'landing', deckQuery: '' })} title="Live rankings — the start">
-          <span className="nav-brand-mark" aria-hidden="true" />
-          PARAGON<span className="text-(--color-accent)">/</span>IV
-        </button>
+        <Brand />
         <ShinyStar />
-        <nav className="cmd-sections" aria-label="Sections" onPointerLeave={closeSoon}>
-          {SECTIONS.map((s) => {
-            const active = current?.id === s.id;
-            return (
-              <button
-                key={s.id}
-                className={`nav-section${active ? ' is-active' : ''}${hot === s.id ? ' is-hot' : ''}`}
-                data-section={s.id}
-                style={{ ['--tab-hue' as string]: s.hue }}
-                aria-current={active ? 'page' : undefined}
-                aria-expanded={hot !== null}
-                aria-haspopup="true"
-                onPointerEnter={(e) => { if (e.pointerType === 'mouse') openSoon(s.id); }}
-                onFocus={() => setHot((h) => (h ? s.id : h))}
-                onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setHot(s.id); } }}
-                onClick={() => go(s.screens[0])}
-                title={s.blurb}
-              >
-                <span className="nav-tab-glyph" aria-hidden="true">{s.glyph}</span>
-                <span className="nav-tab-label">{s.label}</span>
-                <span className="nav-section-caret" aria-hidden="true">▾</span>
-              </button>
-            );
-          })}
-        </nav>
         <button
           type="button"
           className="cmd-launch"
-          onClick={() => { setHot(null); setLaunch(true); }}
+          onClick={() => setLaunch(true)}
           title="Every screen, searchable"
           aria-label="Go to any screen"
         >
-          <span className="cmd-launch-glyph" aria-hidden="true">⌘</span>
+          <span className="cmd-launch-glyph"><ScreenIcon id="search" size={16} /></span>
           <span className="cmd-launch-label">Jump to…</span>
           <kbd className="cmd-launch-kbd">{isMac ? '⌘' : 'Ctrl'} K</kbd>
         </button>
@@ -268,7 +174,7 @@ export function CommandNav({ badges }: { badges: Badges }) {
           />
         )}
         <div className="nav-right">
-          {leagues}
+          <LeagueTabs value={state.league} onChange={(id) => patch(leaguePatch(id, null))} />
           <button
             className={`nav-account${state.screen === 'account' ? ' is-active' : ''}`}
             aria-current={state.screen === 'account' ? 'page' : undefined}
@@ -276,15 +182,12 @@ export function CommandNav({ badges }: { badges: Badges }) {
             title="Sign in, and choose the name Paragon knows you by"
             aria-label="Account"
           >
-            <span aria-hidden="true">◉</span><span className="nav-account-label"> Account</span>
+            <ScreenIcon id="account" size={18} /><span className="nav-account-label">Account</span>
           </button>
           <NotificationBell />
           <ThemeMenu />
         </div>
         <span className="cmd-rail" aria-hidden="true" />
-        {hot && (
-          <MegaPanel hot={hot} screen={state.screen} badges={badges} onGo={go} onEnter={clear} onLeave={closeSoon} />
-        )}
       </div>
       {launch && <Launcher screen={state.screen} badges={badges} onGo={go} onClose={() => setLaunch(false)} />}
     </>

@@ -3,7 +3,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, waitFor } from '@testing-library/react';
 import { renderApp } from '../../test/render';
 import { goTo } from '../../test/nav';
-import { SECTIONS, SCREEN_DEFS } from '../../lib/screens';
 import App from '../../App';
 import { AddPokemonModal } from '../AddPokemonModal';
 import { Sprite } from '../Sprite';
@@ -23,7 +22,7 @@ beforeEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
 describe('App shell', () => {
   it('mounts and shows the nav', () => {
     const { container } = renderApp(<App />);
-    expect(container.querySelectorAll('.nav-section').length).toBe(3);
+    expect(container.querySelectorAll('.side-nav-group').length).toBe(3);
   });
   it('navigates between screens', async () => {
     const { container } = renderApp(<App />);
@@ -53,7 +52,7 @@ describe('App shell', () => {
     expect(container.querySelector('.nav')!.contains(search!)).toBe(false);
   });
   it('pins a phone copy of the picker on the Report that changes the Pokémon and scrolls to its card', async () => {
-    // Phones get it pinned under the slim nav (CSS hides it on desktop and
+    // Phones get it pinned under the top bar (CSS hides it on desktop and
     // jsdom applies no stylesheet, so this covers wiring, not layout).
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     const { container } = renderApp(<App />);
@@ -73,28 +72,17 @@ describe('App shell', () => {
     // Where it lands is layout (measured in the browser); here, that it scrolls.
     expect(scrollTo).toHaveBeenCalledTimes(1);
   });
-  it('keeps the league tabs in the slim bar working, outside the full nav', () => {
+  it('carries the league tabs once, in the top bar', () => {
     const { container } = renderApp(<App />);
-    const slim = container.querySelector('.nav-slim')!;
-    expect(container.querySelector('.nav')!.contains(slim)).toBe(false);
-    fireEvent.click(slim.querySelectorAll('.league-tab')[1]);
+    expect(container.querySelectorAll('.nav .league-tabs').length).toBe(1);
+    fireEvent.click(container.querySelectorAll('.nav .league-tab')[1]);
     expect(container.querySelector('.nav .league-tab.is-active')!.textContent).toMatch(/Ultra/i);
   });
   it('gives every nav tab its own hue', () => {
     const { container } = renderApp(<App />);
-    // A section deliberately wears the hue of its lead screen, so distinctness
-    // holds within the sections and within each rail, not across the two. Every
-    // screen having its own hue is covered in lib/__tests__/screens.test.ts.
-    const huesOf = (sel: string) =>
-      [...container.querySelectorAll(sel)].map((t) => (t as HTMLElement).style.getPropertyValue('--tab-hue'));
-    const sections = huesOf('.nav-section');
-    expect(new Set(sections).size).toBe(sections.length);
-    for (const s of SECTIONS) {
-      goTo(container, SCREEN_DEFS.find((d) => d.id === s.screens[0])!.label);
-      const rail = huesOf('.nav-tab');
-      expect(rail.length, s.id).toBeGreaterThan(0);
-      expect(new Set(rail).size, s.id).toBe(rail.length);
-    }
+    const hues = [...container.querySelectorAll('.nav-tab')].map((t) => (t as HTMLElement).style.getPropertyValue('--tab-hue'));
+    expect(hues.length).toBeGreaterThan(0);
+    expect(new Set(hues).size).toBe(hues.length);
   });
 });
 

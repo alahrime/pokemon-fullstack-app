@@ -311,7 +311,7 @@
 .meta-control.is-role { --t1: var(--color-accent); --slab-hi: 44%; flex-grow: 3; }
 .meta-control > :not(.hud-label) { flex: 1 1 auto; min-width: 0; }
 .meta-control.is-megas { flex: none; }
-.meta-control.is-megas .seg-btn { min-width: 36px; }
+.meta-control.is-megas > .mega-toggle { flex: none; }
 .deck-search { position: relative; display: flex; align-items: center; gap: var(--space-2); flex: 6 1 190px; min-width: 0; }
 .deck-search .search-help-btn { position: static; transform: none; flex: none; }
 .meta-controls .hud-label { flex: none; }

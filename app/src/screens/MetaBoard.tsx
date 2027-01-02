@@ -13,7 +13,7 @@ import { MetaDossier } from '../components/meta/MetaDossier';
 import { MetaWeb } from '../components/meta/MetaWeb';
 import { WebConsole } from '../components/meta/WebConsole';
 import { DeckSearch } from '../components/DeckSearch';
-import { MegaSeg } from '../components/MegaSeg';
+import { MegaToggle } from '../components/MegaToggle';
 import { TipLayer } from '../components/meta/TipLayer';
 import { useMetaMatrix } from '../components/meta/useMetaMatrix';
 import { useWebRoster } from '../components/meta/useWebRoster';
@@ -187,7 +187,7 @@ export default function MetaBoard() {
         </div>
         <div className="meta-control is-megas">
           <span className="hud-label" aria-hidden="true">Megas</span>
-          <MegaSeg className="seg-lit" compact />
+          <MegaToggle compact />
         </div>
         <DeckSearch />
       </div>

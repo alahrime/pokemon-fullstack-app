@@ -1,4 +1,4 @@
-import { MegaSeg } from '../components/MegaSeg';
+import { MegaToggle } from '../components/MegaToggle';
 import { CupSelect } from '../components/CupSelect';
 import { cupLegal } from '../lib/presetFormats';
 import { useEffect, useMemo, useState } from 'react';
@@ -254,7 +254,7 @@ export function RankingsScreen() {
         </div>
         <div>
           <div className="hud-label">Megas</div>
-          <MegaSeg />
+          <MegaToggle />
         </div>
         <div>
           <div className="hud-label">Export</div>

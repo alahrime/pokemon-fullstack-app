@@ -89,8 +89,9 @@ async function mountApp() {
   await act(async () => {
     view = render(<App />);
   });
-  // The dock is its own chunk, fetched once there is an account to show it for.
-  await waitFor(() => expect(view.container.querySelector('.chat-dock')).toBeTruthy());
+  // The dock is its own chunk, fetched once there is an account to show it for. On the shared CI runner
+  // that has outlasted waitFor's 1s default (2027-01-02).
+  await waitFor(() => expect(view.container.querySelector('.chat-dock')).toBeTruthy(), { timeout: 10_000 });
   return view;
 }
 
